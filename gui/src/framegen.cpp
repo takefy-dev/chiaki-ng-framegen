@@ -8,6 +8,9 @@
 
 #include "framegen.h"
 
+#include <sys/time.h>
+#include <ctime>
+
 #include <robzfg/apple_interpolator.h>
 #include <robzfg/dedup.h>
 
@@ -695,8 +698,14 @@ void FrameGenStage::process(Item &item)
 	}
 
 	const robzfg::FrameDifference diff = engine->dedup.measure(view);
+	// trace only: frames dropped as repeats since the last new frame
+	static unsigned trace_dups = 0;
+	static double trace_dup_max = 0.0;
+	const double trace_level_before = engine->dedup.motionLevel();
 	if(engine->dedup.classify(diff))
 	{
+		trace_dups++;
+		trace_dup_max = std::max(trace_dup_max, diff.mean_abs_diff);
 		// a repeat of the frame we already have: the console had nothing new to send
 		carried_frames_lost += item.frames_lost;
 		av_frame_free(&item.frame.frame);
@@ -763,9 +772,18 @@ void FrameGenStage::process(Item &item)
 	// CHIAKI_FRAMEGEN_TRACE=1 prints one line per real frame: what arrived and what was decided
 	static const bool trace = qEnvironmentVariableIsSet("CHIAKI_FRAMEGEN_TRACE");
 	if(trace)
-		fprintf(stderr, "[framegen] gap %.1f ms cadence %.1f ms pace %.1f ms (%u samples) wanted %d using %d first %.1f rest %.1f ms diff %.2f cut %d ready %d\n",
+	{
+		struct timeval tv;
+		gettimeofday(&tv, nullptr);
+		struct tm lt;
+		localtime_r(&tv.tv_sec, &lt);
+		fprintf(stderr, "[framegen] %02d:%02d:%02d.%03d gap %.1f ms cadence %.1f ms pace %.1f ms (%u samples) wanted %d using %d first %.1f rest %.1f ms diff %.2f cut %d ready %d dups %u dupmax %.2f level %.2f\n",
+			lt.tm_hour, lt.tm_min, lt.tm_sec, (int)(tv.tv_usec / 1000),
 			gap_us / 1000.0, cadence_us / 1000.0, pace_us / 1000.0, cadence_samples, intermediates, count, engine->first_ms_avg, engine->rest_ms_avg,
-			diff.mean_abs_diff, scene_cut ? 1 : 0, engine->ready() ? 1 : 0);
+			diff.mean_abs_diff, scene_cut ? 1 : 0, engine->ready() ? 1 : 0, trace_dups, trace_dup_max, trace_level_before);
+	}
+	trace_dups = 0;
+	trace_dup_max = 0.0;
 	if(count <= 0 || !gap_fits || scene_cut || !engine->ready())
 	{
 		if(cadence_samples >= CADENCE_MIN_SAMPLES && intermediates == 0)
