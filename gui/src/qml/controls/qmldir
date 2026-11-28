@@ -1,0 +1,12 @@
+singleton Theme 1.0 Theme.qml
+Button 1.0 Button.qml
+CheckBox 1.0 CheckBox.qml
+Chip 1.0 Chip.qml
+ComboBox 1.0 ComboBox.qml
+Icon 1.0 Icon.qml
+RadioButton 1.0 RadioButton.qml
+Section 1.0 Section.qml
+SettingRow 1.0 SettingRow.qml
+SettingsPage 1.0 SettingsPage.qml
+Slider 1.0 Slider.qml
+TextField 1.0 TextField.qml

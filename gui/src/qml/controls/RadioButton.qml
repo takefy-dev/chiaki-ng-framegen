@@ -2,7 +2,9 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Controls.Material
 
+// Material radio button with the shared type size.
 RadioButton {
+    font.pixelSize: Theme.fontBody
     property bool firstInFocusChain: false
     property bool lastInFocusChain: false
 
