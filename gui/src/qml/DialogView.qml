@@ -3,6 +3,8 @@ import QtQuick.Layouts
 import QtQuick.Controls
 import QtQuick.Controls.Material
 
+import "controls" as C
+
 Item {
     id: dialog
     property alias header: headerLabel.text
@@ -10,6 +12,7 @@ Item {
     property alias buttonText: okButton.text
     property alias buttonEnabled: okButton.enabled
     property alias buttonVisible: okButton.visible
+    property alias buttonDestructive: okButton.destructive
     property Item restoreFocusItem
     default property Item mainItem: null
 
@@ -49,6 +52,7 @@ Item {
         }
     }
 
+    // Header: back on the left with the title next to it, the primary action on the right.
     ToolBar {
         id: toolBar
         anchors {
@@ -56,67 +60,92 @@ Item {
             left: parent.left
             right: parent.right
         }
-        height: 80
+        height: C.Theme.toolbarHeight
+        background: Rectangle {
+            color: C.Theme.surface
+            Rectangle {
+                anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
+                height: 1
+                color: C.Theme.border
+            }
+        }
 
         RowLayout {
             anchors {
                 fill: parent
-                leftMargin: 10
-                rightMargin: 10
+                leftMargin: C.Theme.space4
+                rightMargin: C.Theme.space5
             }
+            spacing: C.Theme.space3
 
             Button {
-                Layout.fillHeight: true
-                Layout.preferredWidth: 100
+                id: backButton
+                Layout.preferredWidth: 44
+                Layout.preferredHeight: 44
                 flat: true
-                text: "❮"
                 focusPolicy: Qt.NoFocus
-                Material.roundedScale: Material.SmallScale
+                padding: 0
+                Accessible.name: qsTr("Back")
+                ToolTip.visible: hovered
+                ToolTip.delay: 600
+                ToolTip.text: qsTr("Back (Esc)")
                 onClicked: {
                     dialog.rejected();
                     dialog.close();
                 }
+                contentItem: Item {
+                    C.Icon {
+                        anchors.centerIn: parent
+                        name: "chevron-left"
+                        size: 24
+                        color: backButton.hovered ? C.Theme.text : C.Theme.textSecondary
+                    }
+                }
+                background: Rectangle {
+                    radius: C.Theme.radius
+                    color: backButton.down ? C.Theme.overlay : backButton.hovered ? C.Theme.raised : "transparent"
+                }
             }
 
-            Item { Layout.fillWidth: true }
+            Label {
+                id: titleLabel
+                Layout.fillWidth: true
+                elide: Text.ElideRight
+                verticalAlignment: Qt.AlignVCenter
+                font.pixelSize: C.Theme.fontHeading
+                font.weight: Font.DemiBold
+                font.letterSpacing: -0.3
+                color: C.Theme.text
+            }
 
-            Button {
+            Label {
+                id: headerLabel
+                Layout.maximumWidth: toolBar.width * 0.4
+                visible: text.length > 0
+                horizontalAlignment: Qt.AlignRight
+                verticalAlignment: Qt.AlignVCenter
+                elide: Text.ElideRight
+                font.pixelSize: C.Theme.fontSmall
+                color: C.Theme.textTertiary
+            }
+
+            C.Button {
                 id: okButton
-                Layout.fillHeight: true
-                flat: true
-                padding: 30
-                font.pixelSize: 25
+                highlighted: true
                 focusPolicy: Qt.NoFocus
-                Material.roundedScale: Material.SmallScale
+                leftPadding: C.Theme.space4
+                rightPadding: C.Theme.space5
                 onClicked: dialog.accepted()
-                icon.source: "qrc:/icons/options.svg";
-                icon.width: 50
-                icon.height: 50
+                icon.source: "qrc:/icons/options.svg"
+                icon.width: 26
+                icon.height: 26
             }
         }
+    }
 
-        Label {
-            id: titleLabel
-            anchors.centerIn: parent
-            horizontalAlignment: Qt.AlignHCenter
-            verticalAlignment: Qt.AlignVCenter
-            font.bold: true
-            font.pixelSize: 26
-        }
-
-        Label {
-            id: headerLabel
-            anchors {
-                top: parent.top
-                left: titleLabel.right
-                right: parent.right
-                verticalCenter: parent.verticalCenter
-            }
-            horizontalAlignment: Qt.AlignHCenter
-            verticalAlignment: Qt.AlignVCenter
-            font.bold: true
-            font.pixelSize: 14
-        }
+    Rectangle {
+        anchors.fill: contentItem
+        color: C.Theme.canvas
     }
 
     Item {

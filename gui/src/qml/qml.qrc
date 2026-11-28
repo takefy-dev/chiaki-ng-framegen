@@ -28,5 +28,12 @@
     <file>controls/RadioButton.qml</file>
     <file>controls/Slider.qml</file>
     <file>controls/TextField.qml</file>
+    <file>controls/qmldir</file>
+    <file>controls/Theme.qml</file>
+    <file>controls/Icon.qml</file>
+    <file>controls/Chip.qml</file>
+    <file>controls/Section.qml</file>
+    <file>controls/SettingRow.qml</file>
+    <file>controls/SettingsPage.qml</file>
   </qresource>
 </RCC>

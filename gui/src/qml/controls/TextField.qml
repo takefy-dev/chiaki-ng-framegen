@@ -2,11 +2,35 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Controls.Material
 
+// Text input with the same surface as dropdowns. Return (or a click) starts editing, so a
+// gamepad can move past it without typing.
 TextField {
+    id: control
     property bool firstInFocusChain: false
     property bool lastInFocusChain: false
     property bool sendOutput: false
     readOnly: true
+    implicitHeight: Theme.controlHeight
+    leftPadding: Theme.space4
+    rightPadding: Theme.space4
+    topPadding: 0
+    bottomPadding: 0
+    verticalAlignment: TextInput.AlignVCenter
+    font.pixelSize: Theme.fontBody
+    color: enabled ? Theme.text : Theme.textTertiary
+    // Material's placeholder floats onto the border on focus; draw a plain in-field hint instead.
+    placeholderTextColor: "transparent"
+    selectionColor: Theme.accent
+    selectedTextColor: Theme.textOnAccent
+    background: Rectangle {
+        implicitWidth: 200
+        implicitHeight: Theme.controlHeight
+        radius: Theme.radius
+        color: !control.readOnly ? Theme.canvas : control.hovered ? Theme.overlay : Theme.raised
+        border.width: control.activeFocus ? 2 : 1
+        border.color: control.activeFocus ? Theme.accent : Theme.border
+        Behavior on color { ColorAnimation { duration: Theme.animFast } }
+    }
 
     onActiveFocusChanged: {
         if (!activeFocus)
@@ -50,6 +74,18 @@ TextField {
             }
             break;
         }
+    }
+
+    Label {
+        anchors.fill: parent
+        leftPadding: control.leftPadding
+        rightPadding: control.rightPadding
+        verticalAlignment: Text.AlignVCenter
+        elide: Text.ElideRight
+        text: control.placeholderText
+        font: control.font
+        color: Theme.textTertiary
+        visible: control.length === 0 && !control.preeditText
     }
 
     MouseArea {

@@ -2,7 +2,9 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Controls.Material
 
+// Material checkbox with the shared type size.
 CheckBox {
+    font.pixelSize: Theme.fontBody
     property bool firstInFocusChain: false
     property bool lastInFocusChain: false
     property bool sendOutput: false
