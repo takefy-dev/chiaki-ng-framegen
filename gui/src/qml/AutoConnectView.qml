@@ -4,11 +4,13 @@ import QtQuick.Controls.Material
 
 import org.streetpea.chiaking
 
+import "controls" as C
+
 Rectangle {
     id: view
     property bool allowClose: false
     property bool textVisible: false
-    color: "black"
+    color: C.Theme.canvas
 
     function stop() {
         if (!allowClose)
@@ -44,6 +46,12 @@ Rectangle {
         anchors.centerIn: parent
         opacity: view.allowClose ? 1.0 : 0.0
         visible: opacity
+        width: Math.min(implicitWidth, view.width - 2 * C.Theme.space6)
+        horizontalAlignment: Text.AlignHCenter
+        wrapMode: Text.WordWrap
+        font.pixelSize: C.Theme.fontTitle
+        font.weight: Font.Medium
+        color: C.Theme.text
         text: qsTr("Waiting for console...")
 
         Behavior on opacity { NumberAnimation { duration: 250 } }
@@ -60,17 +68,19 @@ Rectangle {
         BusyIndicator {
             id: spinner
             anchors.centerIn: parent
-            width: 70
+            width: 56
             height: width
             running: view.visible
         }
         Label {
             id: closeMessageLabel
             anchors {
-                topMargin: 30
+                topMargin: C.Theme.space5
                 top: spinner.bottom
                 horizontalCenter: spinner.horizontalCenter
             }
+            font.pixelSize: C.Theme.fontSmall
+            color: C.Theme.textSecondary
             opacity: textVisible ? 1.0: 0.0
             visible: opacity
             text: qsTr("Press %1 to cancel connection").arg(Chiaki.controllers.length ? (root.controllerButton("circle").includes("deck") ? "B" : "Circle") : "escape or right-click")

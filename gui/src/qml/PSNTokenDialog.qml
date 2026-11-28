@@ -14,11 +14,12 @@ DialogView {
     property bool closing: false
     title: {
         if(expired)
-            qsTr("Credentials Expired: Refresh PSN Remote Connection")
+            qsTr("Reconnect to PSN")
         else
-            qsTr("Setup Automatic PSN Remote Connection")
+            qsTr("Connect to PSN")
     }
-    buttonText: qsTr("Setup")
+    header: expired ? qsTr("Your PSN sign-in expired") : ""
+    buttonText: qsTr("Connect")
     buttonEnabled: url.text.trim()
     buttonVisible: false
     onAccepted: {
@@ -55,10 +56,95 @@ DialogView {
             root.closeDialog();
     }
 
+    // One numbered step of the browser sign-in flow. Steps sit in one card, split by hairlines.
+    component Step: Item {
+        id: step
+        property int number
+        property string title
+        property string description
+        default property alias content: stepSlot.data
+        Layout.fillWidth: true
+        implicitHeight: stepBody.implicitHeight + 2 * C.Theme.space4
+
+        Rectangle {
+            anchors { left: parent.left; right: parent.right; top: parent.top; leftMargin: C.Theme.space5; rightMargin: C.Theme.space5 }
+            height: 1
+            color: C.Theme.border
+            visible: step.y > 0
+        }
+
+        RowLayout {
+            id: stepBody
+            anchors { left: parent.left; right: parent.right; verticalCenter: parent.verticalCenter; leftMargin: C.Theme.space5; rightMargin: C.Theme.space5 }
+            spacing: C.Theme.space4
+
+            Rectangle {
+                Layout.alignment: Qt.AlignTop
+                implicitWidth: 28
+                implicitHeight: 28
+                radius: 14
+                color: C.Theme.overlay
+                border.width: 1
+                border.color: C.Theme.borderStrong
+                Label {
+                    anchors.centerIn: parent
+                    text: step.number
+                    font.pixelSize: C.Theme.fontSmall
+                    font.weight: Font.DemiBold
+                    font.features: { "tnum": 1 }
+                    color: C.Theme.text
+                }
+            }
+
+            ColumnLayout {
+                Layout.fillWidth: true
+                spacing: 2
+                Label {
+                    Layout.fillWidth: true
+                    Layout.minimumHeight: 28
+                    verticalAlignment: Text.AlignVCenter
+                    text: step.title
+                    font.pixelSize: C.Theme.fontBody
+                    font.weight: Font.Medium
+                    color: C.Theme.text
+                    wrapMode: Text.Wrap
+                }
+                Label {
+                    Layout.fillWidth: true
+                    text: step.description
+                    visible: text.length > 0
+                    font.pixelSize: C.Theme.fontSmall
+                    color: C.Theme.textSecondary
+                    wrapMode: Text.Wrap
+                    lineHeight: 1.15
+                }
+                RowLayout {
+                    id: stepSlot
+                    Layout.fillWidth: true
+                    Layout.topMargin: C.Theme.space3
+                    visible: children.length > 0
+                    spacing: C.Theme.space3
+                }
+            }
+        }
+    }
+
+    // In-field hint. Material's own placeholder floats onto the border when the field is
+    // focused, so the hint is drawn here and simply hides once there is text.
+    component FieldHint: Label {
+        anchors.fill: parent
+        leftPadding: C.Theme.space4
+        rightPadding: C.Theme.space4
+        verticalAlignment: Text.AlignVCenter
+        elide: Text.ElideRight
+        font.pixelSize: C.Theme.fontBody
+        color: C.Theme.textTertiary
+        visible: parent.length === 0
+    }
+
     Item {
         Item {
             id: nativeTokenForm
-            visible: false
             Keys.onPressed: (event) => {
                 if (event.modifiers)
                     return;
@@ -74,6 +160,7 @@ DialogView {
                 }
             }
             anchors.fill: parent
+            visible: false
             ToolBar {
                 id: psnTokenToolbar
                 anchors {
@@ -81,63 +168,53 @@ DialogView {
                     left: parent.left
                     right: parent.right
                 }
-                height: 80
+                height: 64
+                background: Rectangle {
+                    color: C.Theme.surface
+                    Rectangle {
+                        anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
+                        height: 1
+                        color: C.Theme.border
+                    }
+                }
 
                 RowLayout {
                     anchors {
                         fill: parent
-                        leftMargin: 10
-                        rightMargin: 10
+                        leftMargin: C.Theme.space4
+                        rightMargin: C.Theme.space4
                     }
-                    Button {
+                    spacing: C.Theme.space4
+                    C.Button {
                         id: reloadButton
-                        Layout.fillHeight: true
-                        Layout.preferredWidth: 350
                         flat: true
-                        text: "reload + clear cookies"
-                        Image {
-                            anchors {
-                                left: parent.left
-                                verticalCenter: parent.verticalCenter
-                                leftMargin: 12
-                            }
-                            width: 28
-                            height: 28
-                            sourceSize: Qt.size(width, height)
-                            source: "qrc:/icons/l1.svg"
-                        }
+                        text: qsTr("Reload and clear cookies")
+                        icon.source: "qrc:/icons/l1.svg"
+                        icon.color: "transparent"
+                        icon.width: 28
+                        icon.height: 28
                         onClicked: reloadTimer.start()
-                        Material.roundedScale: Material.SmallScale
                         focusPolicy: Qt.NoFocus
                     }
                     ProgressBar {
                         id: browserProgresss
-                        Layout.fillHeight: true
-                        Layout.preferredWidth: 300
+                        Layout.fillWidth: true
+                        Layout.maximumWidth: 360
+                        Layout.alignment: Qt.AlignHCenter | Qt.AlignVCenter
                         from: 0
                         to: 100
                         value: webView.web.loadProgress
-                        Material.roundedScale: Material.SmallScale
                         focusPolicy: Qt.NoFocus
                     }
-                    Button {
+                    C.Button {
                         id: extBrowserButton
-                        Layout.fillHeight: true
-                        Layout.preferredWidth: 300
                         flat: true
-                        Image {
-                            anchors {
-                                left: parent.left
-                                verticalCenter: parent.verticalCenter
-                                leftMargin: 12
-                            }
-                            width: 28
-                            height: 28
-                            sourceSize: Qt.size(width, height)
-                            source: "qrc:/icons/r1.svg"
-                        }
+                        icon.source: "qrc:/icons/r1.svg"
+                        icon.color: "transparent"
+                        icon.width: 28
+                        icon.height: 28
                         focusPolicy: Qt.NoFocus
-                        text: "Use external browser"
+                        text: qsTr("Use external browser")
                         onClicked: {
                             nativeTokenForm.visible = false;
                             psnTokenToolbar.visible = false;
@@ -175,44 +252,69 @@ DialogView {
                 }
             }
 
-            GridLayout {
+            // Error state of the built-in browser: icon, what failed, and a retry.
+            ColumnLayout {
                 id: nativeErrorGrid
                 visible: false
                 anchors {
                     top: psnTokenToolbar.bottom
-                    left: parent.left
-                    right: parent.right
-                    topMargin: 50
+                    horizontalCenter: parent.horizontalCenter
+                    topMargin: C.Theme.space7
                 }
-                columns: 2
-                rowSpacing: 10
-                columnSpacing: 20
+                width: Math.min(560, parent.width - 2 * C.Theme.space5)
+                spacing: C.Theme.space3
+
+                Rectangle {
+                    Layout.alignment: Qt.AlignHCenter
+                    Layout.bottomMargin: C.Theme.space2
+                    implicitWidth: 56
+                    implicitHeight: 56
+                    radius: 28
+                    color: C.Theme.dangerSoft
+                    C.Icon {
+                        anchors.centerIn: parent
+                        name: "alert"
+                        size: 28
+                        color: C.Theme.danger
+                    }
+                }
+
                 Label {
                     id: nativeErrorHeader
-                    text: "Retrieving PSN account ID failed with error: "
-                    Layout.fillHeight: true
-                    Layout.preferredWidth: 400
-                    Layout.leftMargin: 20
+                    Layout.fillWidth: true
+                    horizontalAlignment: Text.AlignHCenter
+                    text: qsTr("Couldn't connect to PSN")
+                    wrapMode: Text.Wrap
+                    font.pixelSize: C.Theme.fontTitle
+                    font.weight: Font.DemiBold
+                    color: C.Theme.text
                 }
 
                 Label {
                     id: nativeErrorLabel
-                    Layout.fillHeight: true
-                    Layout.preferredWidth: 400
-                    Layout.leftMargin: 20
+                    Layout.fillWidth: true
+                    horizontalAlignment: Text.AlignHCenter
+                    wrapMode: Text.Wrap
+                    font.pixelSize: C.Theme.fontSmall
+                    color: C.Theme.textSecondary
                 }
 
                 Label {
                     id: retryButton
-                    text: "Retry process"
-                    Layout.fillHeight: true
-                    Layout.preferredWidth: 300
-                    Layout.leftMargin: 20
+                    Layout.fillWidth: true
+                    horizontalAlignment: Text.AlignHCenter
+                    text: qsTr("Reload the sign-in page and try again.")
+                    wrapMode: Text.Wrap
+                    font.pixelSize: C.Theme.fontSmall
+                    color: C.Theme.textTertiary
                 }
                 C.Button {
+                    Layout.alignment: Qt.AlignHCenter
+                    Layout.topMargin: C.Theme.space3
                     firstInFocusChain: true
                     lastInFocusChain: true
-                    text: "Retry"
+                    highlighted: true
+                    text: qsTr("Try again")
                     onClicked: {
                         nativeErrorGrid.visible = false;
                         nativeErrorLabel.text = "";
@@ -220,9 +322,6 @@ DialogView {
                         webView.visible = true;
                         webView.web.url = Chiaki.psnLoginUrl();
                     }
-                    Layout.preferredWidth: 200
-                    Layout.fillHeight: true
-                    Layout.leftMargin: 20
                 }
             }
             Item {
@@ -233,8 +332,6 @@ DialogView {
                     bottom: parent.bottom
                     left: parent.left
                     right: parent.right
-                    leftMargin: 10
-                    rightMargin: 10
                 }
                 property bool started: false
                 Component.onCompleted: {
@@ -290,86 +387,113 @@ DialogView {
                 }
             }
         }
-        GridLayout {
+        // Sign in with an external browser: numbered steps, then Connect in the header.
+        C.SettingsPage {
             id: linkgrid
+            anchors.fill: parent
+            maxWidth: 760
             visible: false
-            anchors {
-                top: parent.top
-                horizontalCenter: parent.horizontalCenter
-                topMargin: 50
-            }
-            columns: 2
-            rowSpacing: 10
-            columnSpacing: 20
 
-            Label {
-                text: qsTr("Open Web Browser with copied URL")
-                visible: psnurl
-            }
+            C.Section {
+                title: qsTr("Sign in with your browser")
+                description: qsTr("Lets chiaki-ng register consoles for you and connect away from home without port forwarding. Sign-in happens in your web browser.")
 
-            TextField {
-                id: openurl
-                text: psnurl
-                echoMode: Chiaki.settings.streamerMode ? TextInput.Password : TextInput.Normal
-                visible: false
-                Layout.preferredWidth: 400
-            }
+                Step {
+                    visible: psnurl
+                    number: 1
+                    title: qsTr("Sign in to PSN in your browser")
+                    description: qsTr("The sign-in page should have opened. Its link is also on your clipboard, so you can paste it into any browser.")
 
-            C.Button {
-                id: copyUrl
-                text: qsTr("Click to Re-Copy URL")
-                onClicked: {
-                    openurl.selectAll()
-                    openurl.copy()
-                }
-                KeyNavigation.priority: KeyNavigation.BeforeItem
-                KeyNavigation.up: copyUrl
-                KeyNavigation.down: url
-                visible: psnurl
-            }
-
-            Label {
-                text: qsTr("Redirect URL from Web Browser")
-            }
-
-            TextField {
-                id: url
-                echoMode: Chiaki.settings.streamerMode ? TextInput.Password : TextInput.Normal
-                Layout.preferredWidth: 400
-                KeyNavigation.priority: {
-                    if(readOnly)
-                        KeyNavigation.BeforeItem
-                    else
-                        KeyNavigation.AfterItem
-                }
-                KeyNavigation.up: {
-                    if(psnurl)
-                        copyUrl
-                    else
-                        url
-                }
-                KeyNavigation.down: url
-                KeyNavigation.right: pasteUrl
-                C.Button {
-                    id: pasteUrl
-                    text: qsTr("Click to Paste URL")
-                    anchors {
-                        left: parent.right
-                        verticalCenter: parent.verticalCenter
-                        leftMargin: 10
+                    TextField {
+                        id: openurl
+                        echoMode: Chiaki.settings.streamerMode ? TextInput.Password : TextInput.Normal
+                        text: psnurl
+                        visible: false
+                        Layout.preferredWidth: 400
                     }
-                    onClicked: url.paste()
-                    KeyNavigation.priority: KeyNavigation.BeforeItem
-                    KeyNavigation.left: url
-                    KeyNavigation.up: {
-                        if(psnurl)
-                            copyUrl
-                        else
-                            pasteUrl
+
+                    C.Button {
+                        id: copyUrl
+                        text: qsTr("Copy link again")
+                        onClicked: {
+                            openurl.selectAll()
+                            openurl.copy()
+                        }
+                        KeyNavigation.priority: KeyNavigation.BeforeItem
+                        KeyNavigation.up: copyUrl
+                        KeyNavigation.down: url
+                        visible: psnurl
                     }
-                    KeyNavigation.down: pasteUrl
+                }
+
+                Step {
+                    number: psnurl ? 2 : 1
+                    title: qsTr("Copy the address you land on")
+                    description: qsTr("After you sign in, the browser shows a mostly blank page. Copy the full URL from its address bar.")
+                }
+
+                Step {
+                    number: psnurl ? 3 : 2
+                    title: qsTr("Paste it here")
+                    description: qsTr("Then select Connect at the top.")
+
+                    TextField {
+                        id: url
+                        echoMode: Chiaki.settings.streamerMode ? TextInput.Password : TextInput.Normal
+                        Layout.fillWidth: true
+                        implicitHeight: C.Theme.controlHeight
+                        leftPadding: C.Theme.space4
+                        rightPadding: C.Theme.space4
+                        topPadding: 0
+                        bottomPadding: 0
+                        verticalAlignment: TextInput.AlignVCenter
+                        font.pixelSize: C.Theme.fontBody
+                        color: C.Theme.text
+                        selectionColor: C.Theme.accent
+                        selectedTextColor: C.Theme.textOnAccent
+                        background: Rectangle {
+                            implicitHeight: C.Theme.controlHeight
+                            radius: C.Theme.radius
+                            color: C.Theme.canvas
+                            border.width: url.activeFocus ? 2 : 1
+                            border.color: url.activeFocus ? C.Theme.accent : C.Theme.border
+                        }
+                        FieldHint { text: "https://remoteplay.dl.playstation.net/remoteplay/redirect?code=…" }
+                        KeyNavigation.priority: {
+                            if(readOnly)
+                                KeyNavigation.BeforeItem
+                            else
+                                KeyNavigation.AfterItem
+                        }
+                        KeyNavigation.up: {
+                            if(psnurl)
+                                copyUrl
+                            else
+                                url
+                        }
+                        KeyNavigation.down: url
+                        KeyNavigation.right: pasteUrl
+                    }
+                    C.Button {
+                        id: pasteUrl
+                        // Match the field height: no Material inset around the fill.
+                        topInset: 0
+                        bottomInset: 0
+                        text: qsTr("Paste")
+                        KeyNavigation.priority: KeyNavigation.BeforeItem
+                        onClicked: url.paste()
+                        KeyNavigation.left: url
+                        KeyNavigation.up: {
+                            if(psnurl)
+                                copyUrl
+                            else
+                                pasteUrl
+                        }
+                        KeyNavigation.down: pasteUrl
+                    }
                 }
             }
+
         }
 
         Item {
@@ -378,11 +502,52 @@ DialogView {
                 parent: Overlay.overlay
                 x: Math.round((root.width - width) / 2)
                 y: Math.round((root.height - height) / 2)
-                title: qsTr("Create PSN Automatic Remote Connection Token")
+                title: qsTr("Connecting to PSN")
                 modal: true
                 closePolicy: Popup.NoAutoClose
                 standardButtons: Dialog.Cancel
                 Material.roundedScale: Material.MediumScale
+                padding: C.Theme.space5
+                topPadding: C.Theme.space4
+                bottomPadding: C.Theme.space2
+                background: Rectangle {
+                    color: C.Theme.raised
+                    radius: C.Theme.radiusLarge
+                    border.width: 1
+                    border.color: C.Theme.borderStrong
+                }
+                Overlay.modal: Rectangle {
+                    color: Qt.rgba(C.Theme.canvas.r, C.Theme.canvas.g, C.Theme.canvas.b, 0.72)
+                }
+                header: Item {
+                    implicitHeight: logDialogHeader.implicitHeight + C.Theme.space5
+                    RowLayout {
+                        id: logDialogHeader
+                        anchors { left: parent.left; right: parent.right; bottom: parent.bottom; leftMargin: C.Theme.space5; rightMargin: C.Theme.space5 }
+                        spacing: C.Theme.space3
+                        Label {
+                            Layout.fillWidth: true
+                            text: logDialog.title
+                            wrapMode: Text.Wrap
+                            font.pixelSize: C.Theme.fontTitle
+                            font.weight: Font.DemiBold
+                            color: C.Theme.text
+                        }
+                        // Spins until the process reports it is done (Cancel turns into Close).
+                        BusyIndicator {
+                            implicitWidth: 28
+                            implicitHeight: 28
+                            padding: 0
+                            visible: logDialog.standardButtons == Dialog.Cancel
+                            running: visible
+                        }
+                    }
+                }
+                footer: DialogButtonBox {
+                    alignment: Qt.AlignRight
+                    padding: C.Theme.space3
+                    background: null
+                }
                 onOpened: logArea.forceActiveFocus(Qt.TabFocusReason)
                 onClosed: root.showMainView();
 
@@ -404,6 +569,9 @@ DialogView {
                         id: logArea
                         width: logFlick.width
                         wrapMode: TextEdit.Wrap
+                        font.pixelSize: C.Theme.fontSmall
+                        lineHeight: 1.3
+                        color: C.Theme.textSecondary
                         Keys.onReturnPressed: if (logDialog.standardButtons == Dialog.Close) logDialog.close()
                         Keys.onEscapePressed: logDialog.close()
                         Keys.onPressed: (event) => {

@@ -17,7 +17,32 @@ Dialog {
     x: Math.round((root.width - width) / 2)
     y: Math.round((root.height - height) / 2)
     modal: true
-    Material.roundedScale: Material.MediumScale
+    width: Math.min(680, root.width - 2 * C.Theme.space6)
+    padding: C.Theme.space5
+    topPadding: C.Theme.space3
+    bottomPadding: C.Theme.space5
+
+    background: Rectangle {
+        color: C.Theme.raised
+        radius: C.Theme.radiusLarge
+        border.width: 1
+        border.color: C.Theme.borderStrong
+    }
+
+    Overlay.modal: Rectangle {
+        color: Qt.rgba(C.Theme.canvas.r, C.Theme.canvas.g, C.Theme.canvas.b, 0.72)
+    }
+
+    header: Label {
+        text: dialog.title
+        leftPadding: C.Theme.space5
+        rightPadding: C.Theme.space5
+        topPadding: C.Theme.space5
+        wrapMode: Text.WordWrap
+        font.pixelSize: C.Theme.fontTitle
+        font.weight: Font.DemiBold
+        color: C.Theme.text
+    }
     onOpened: label.forceActiveFocus(Qt.TabFocusReason)
     onAccepted: {
         newDialogOpen = true;
@@ -50,86 +75,57 @@ Dialog {
     }
 
     Component.onCompleted: {
-        header.horizontalAlignment = Text.AlignHCenter;
         // Qt 6.6: Workaround dialog background becoming immediately transparent during close animation
         header.background = null;
     }
 
     ColumnLayout {
-        spacing: 20
+        width: dialog.availableWidth
+        spacing: C.Theme.space5
 
         Label {
             id: label
+            Layout.fillWidth: true
+            wrapMode: Text.WordWrap
+            lineHeight: 1.15
+            font.pixelSize: C.Theme.fontBody
+            color: C.Theme.textSecondary
             Keys.onEscapePressed: dialog.reject()
             Keys.onReturnPressed: dialog.accept()
             Keys.onYesPressed: dialog.close()
         }
 
         RowLayout {
-            Layout.alignment: Qt.AlignCenter
-            spacing: 20
+            Layout.alignment: Qt.AlignRight
+            spacing: C.Theme.space2
 
-            Button {
+            C.Button {
                 text: qsTr("Yes")
-                Material.background: Material.accent
-                flat: true
-                leftPadding: 50
+                highlighted: true
                 onClicked: dialog.accept()
-                Material.roundedScale: Material.SmallScale
-
-                Image {
-                    anchors {
-                        left: parent.left
-                        verticalCenter: parent.verticalCenter
-                        leftMargin: 12
-                    }
-                    width: 28
-                    height: 28
-                    sourceSize: Qt.size(width, height)
-                    source: root.controllerButton("cross")
-                }
+                icon.source: root.controllerButton("cross")
+                icon.color: "transparent"
+                icon.width: 24
+                icon.height: 24
             }
 
-            Button {
-                Material.background: Material.accent
+            C.Button {
                 text: qsTr("No")
-                flat: true
-                leftPadding: 50
                 onClicked: dialog.reject()
-                Material.roundedScale: Material.SmallScale
-
-                Image {
-                    anchors {
-                        left: parent.left
-                        verticalCenter: parent.verticalCenter
-                        leftMargin: 12
-                    }
-                    width: 28
-                    height: 28
-                    sourceSize: Qt.size(width, height)
-                    source: root.controllerButton("moon")
-                }
+                icon.source: root.controllerButton("moon")
+                icon.color: "transparent"
+                icon.width: 24
+                icon.height: 24
             }
 
-            Button {
-                Material.background: Material.accent
-                text: qsTr("Remind Me Later")
+            C.Button {
+                text: qsTr("Remind me later")
                 flat: true
-                leftPadding: 50
                 onClicked: dialog.close()
-                Material.roundedScale: Material.SmallScale
-
-                Image {
-                    anchors {
-                        left: parent.left
-                        verticalCenter: parent.verticalCenter
-                        leftMargin: 12
-                    }
-                    width: 28
-                    height: 28
-                    sourceSize: Qt.size(width, height)
-                    source: root.controllerButton("pyramid")
-                }
+                icon.source: root.controllerButton("pyramid")
+                icon.color: "transparent"
+                icon.width: 24
+                icon.height: 24
             }
         }
     }

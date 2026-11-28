@@ -8,6 +8,21 @@ import org.streetpea.chiaking
 import "controls" as C
 
 DialogView {
+    // In-field hint. Material's own placeholder floats onto the border when the field is
+    // focused, so the hint is drawn here and simply hides once there is text.
+    component FieldHint: Label {
+        anchors.fill: parent
+        leftPadding: C.Theme.space4
+        rightPadding: C.Theme.space4
+        verticalAlignment: Text.AlignVCenter
+        elide: Text.ElideRight
+        font.pixelSize: C.Theme.fontBody
+        color: C.Theme.textTertiary
+        visible: parent.length === 0
+    }
+
+    title: qsTr("Profiles")
+    header: Chiaki.settings.currentProfile ? qsTr("Current: %1").arg(Chiaki.settings.currentProfile) : qsTr("Current: default")
 
     buttonText: {
         if(deleteBox.visible && deleteBox.checked)
@@ -17,6 +32,7 @@ DialogView {
         else
             qsTr("Switch Profile")
     }
+    buttonDestructive: deleteBox.visible && deleteBox.checked
     buttonEnabled: {
         if(deleteBox.visible && deleteBox.checked)
             true
@@ -33,55 +49,59 @@ DialogView {
         else
             Chiaki.settings.currentProfile = profileComboBox.model[profileComboBox.currentIndex] == "default" ? "" : profileComboBox.model[profileComboBox.currentIndex]
         stack.pop()
-        
+
     }
 
     Item {
-        GridLayout {
-            anchors {
-                top: parent.top
-                horizontalCenter: parent.horizontalCenter
-                topMargin: 50
-            }
-            columns: 2
-            rowSpacing: 10
-            columnSpacing: 20
+        C.SettingsPage {
+            anchors.fill: parent
+            maxWidth: 720
 
-            Label {
-                Layout.alignment: Qt.AlignRight
-                text: qsTr("User Profile:")
-            }
+            C.Section {
+                title: qsTr("User profile")
+                description: qsTr("Each profile keeps its own settings. Pick one to switch to it, or create a new one.")
 
-            C.ComboBox {
-                id: profileComboBox
-                Layout.preferredWidth: 400
-                firstInFocusChain: true
-                model: Chiaki.settings.profiles
-                currentIndex: Math.max(0, model.indexOf(Chiaki.settings.currentProfile))
-                lastInFocusChain: model[currentIndex] == "default" || model[currentIndex] == Chiaki.settings.currentProfile
-            }
+                C.SettingRow {
+                    stacked: true
+                    title: qsTr("Profile")
 
-            Label {
-                text: qsTr("New Profile Name")
-                visible: profileComboBox.currentIndex == profileComboBox.model.indexOf("create new profile")
-            }
+                    C.ComboBox {
+                        id: profileComboBox
+                        Layout.fillWidth: true
+                        firstInFocusChain: true
+                        model: Chiaki.settings.profiles
+                        currentIndex: Math.max(0, model.indexOf(Chiaki.settings.currentProfile))
+                        lastInFocusChain: model[currentIndex] == "default" || model[currentIndex] == Chiaki.settings.currentProfile
+                    }
+                }
 
-            C.TextField {
-                id: profileName
-                visible: profileComboBox.currentIndex == profileComboBox.model.indexOf("create new profile")
-                Layout.preferredWidth: 400
-                lastInFocusChain: true
-            }
+                C.SettingRow {
+                    stacked: true
+                    visible: profileComboBox.currentIndex == profileComboBox.model.indexOf("create new profile")
+                    title: qsTr("New profile name")
 
-            Label {
-                text: qsTr("Delete selected profile")
-                visible: profileComboBox.model[profileComboBox.currentIndex] != "default" && profileComboBox.model[profileComboBox.currentIndex] != "create new profile" && profileComboBox.model[profileComboBox.currentIndex] != Chiaki.settings.currentProfile
-            }
+                    C.TextField {
+                        id: profileName
+                        visible: profileComboBox.currentIndex == profileComboBox.model.indexOf("create new profile")
+                        Layout.fillWidth: true
+                        FieldHint { text: qsTr("e.g. deck") }
+                        lastInFocusChain: true
+                    }
+                }
 
-            C.CheckBox {
-                id: deleteBox
-                visible: profileComboBox.model[profileComboBox.currentIndex] != "default" && profileComboBox.model[profileComboBox.currentIndex] != "create new profile" && profileComboBox.model[profileComboBox.currentIndex] != Chiaki.settings.currentProfile
-                lastInFocusChain: true
+                C.SettingRow {
+                    visible: profileComboBox.model[profileComboBox.currentIndex] != "default" && profileComboBox.model[profileComboBox.currentIndex] != "create new profile" && profileComboBox.model[profileComboBox.currentIndex] != Chiaki.settings.currentProfile
+                    title: qsTr("Delete this profile")
+                    description: deleteBox.checked
+                        ? qsTr("Press Delete Profile to remove it and its settings. This can't be undone.")
+                        : qsTr("Removes the profile and its settings.")
+
+                    C.CheckBox {
+                        id: deleteBox
+                        visible: profileComboBox.model[profileComboBox.currentIndex] != "default" && profileComboBox.model[profileComboBox.currentIndex] != "create new profile" && profileComboBox.model[profileComboBox.currentIndex] != Chiaki.settings.currentProfile
+                        lastInFocusChain: true
+                    }
+                }
             }
         }
     }

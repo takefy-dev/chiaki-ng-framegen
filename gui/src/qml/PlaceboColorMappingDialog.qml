@@ -38,7 +38,6 @@ DialogView {
     }
     id: dialog
     title: qsTr("Color Mapping Settings")
-    header: qsTr("* Defaults in () to right of value or marked with (Default)")
     buttonVisible: false
     Keys.onPressed: (event) => {
         if (event.modifiers)
@@ -55,6 +54,46 @@ DialogView {
         }
     }
 
+    // Settings are stored as floats with 1 or 2 decimals, so compare with a tolerance.
+    function differs(value, fallback) {
+        return Math.abs(value - fallback) > 0.0005;
+    }
+
+    // Tab in the page switcher: secondary text, primary when selected (the accent underline
+    // comes from the TabBar).
+    component PageTab: TabButton {
+        id: tab
+        focusPolicy: Qt.NoFocus
+        font.pixelSize: C.Theme.fontSmall
+        font.weight: checked ? Font.DemiBold : Font.Medium
+        font.capitalization: Font.MixedCase
+        contentItem: Label {
+            text: tab.text
+            font: tab.font
+            color: tab.checked || tab.hovered ? C.Theme.text : C.Theme.textSecondary
+            horizontalAlignment: Text.AlignHCenter
+            verticalAlignment: Text.AlignVCenter
+            elide: Text.ElideRight
+        }
+        background: Rectangle {
+            color: tab.hovered && !tab.checked ? C.Theme.raised : "transparent"
+        }
+    }
+
+    // A row that only applies to some choices of the function above it: indented under it.
+    component SubRow: C.SettingRow {
+        Layout.leftMargin: C.Theme.space5
+    }
+
+    // Current slider value, right-aligned with tabular figures.
+    component ValueLabel: Label {
+        Layout.preferredWidth: 72
+        horizontalAlignment: Text.AlignRight
+        font.pixelSize: C.Theme.fontBody
+        font.features: { "tnum": 1 }
+        color: C.Theme.textSecondary
+    }
+
     Item {
         TabBar {
             id: bar
@@ -62,31 +101,38 @@ DialogView {
                 top: parent.top
                 left: parent.left
                 right: parent.right
-                topMargin: 5
+            }
+            background: Rectangle {
+                color: C.Theme.surface
+                Rectangle {
+                    anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
+                    height: 1
+                    color: C.Theme.border
+                }
             }
 
-            TabButton {
-                text: qsTr("Gamut Mapping 1")
+            PageTab {
+                text: qsTr("Gamut mapping")
                 focusPolicy: Qt.NoFocus
             }
 
-            TabButton {
-                text: qsTr("Gamut Mapping 2")
+            PageTab {
+                text: qsTr("Gamut LUT")
                 focusPolicy: Qt.NoFocus
             }
 
-            TabButton {
-                text: qsTr("Tone-mapping 1")
+            PageTab {
+                text: qsTr("Tone mapping")
                 focusPolicy: Qt.NoFocus
             }
 
-            TabButton {
-                text: qsTr("Tone-mapping 2")
+            PageTab {
+                text: qsTr("Curve tuning")
                 focusPolicy: Qt.NoFocus
             }
 
-           TabButton {
-                text: qsTr("Tone-mapping 3")
+            PageTab {
+                text: qsTr("HDR options")
                 focusPolicy: Qt.NoFocus
             }
         }
@@ -101,838 +147,615 @@ DialogView {
             currentIndex: bar.currentIndex
             onCurrentIndexChanged: nextItemInFocusChain().forceActiveFocus(Qt.TabFocusReason)
 
-            Item {
+            C.SettingsPage {
                 // Gamut Mapping 1
-                GridLayout {
-                    anchors {
-                        top: parent.top
-                        horizontalCenter: parent.horizontalCenter
-                        topMargin: 20
-                    }
-                    columns: 3
-                    rowSpacing: 10
-                    columnSpacing: 20
+                C.Section {
+                    title: qsTr("Gamut mapping")
+                    description: qsTr("How colors the display can't show are brought back into its range.")
 
-                    Label {
-                        Layout.alignment: Qt.AlignRight
-                        text: qsTr("Gamut Mapping Function:")
-                    }
+                    C.SettingRow {
+                        title: qsTr("Gamut mapping function")
+                        description: qsTr("Perceptual keeps colors natural. Clip is exact but can flatten vivid areas.")
+                        modified: Chiaki.settings.placeboGamutMappingFunction != PlaceboColorMappingDialog.GamutMappingFunction.Perceptual
+                        defaultText: qsTr("Perceptual")
+                        onReset: Chiaki.settings.placeboGamutMappingFunction = PlaceboColorMappingDialog.GamutMappingFunction.Perceptual
 
-                    C.ComboBox {
-                        Layout.preferredWidth: 400
-                        firstInFocusChain: true
-                        model: [qsTr("Clip"), qsTr("Perceptual"), qsTr("Soft Clip"), qsTr("Relative"), qsTr("Saturation"), qsTr("Absolute"), qsTr("Desaturate"), qsTr("Darken"), qsTr("Highlight"), qsTr("Linear")]
-                        currentIndex: Chiaki.settings.placeboGamutMappingFunction
-                        onActivated: index => Chiaki.settings.placeboGamutMappingFunction = index
-                    }
-
-                    Label {
-                        Layout.alignment: Qt.AlignRight
-                        text: qsTr("(Perceptual)")
-                    }
-
-                    Label {
-                        Layout.alignment: Qt.AlignRight
-                        text: qsTr("Perceptual Deadzone:")
-                        visible: Chiaki.settings.placeboGamutMappingFunction == PlaceboColorMappingDialog.GamutMappingFunction.Perceptual
-                    }
-
-                    C.Slider {
-                        Layout.preferredWidth: 250
-                        from: 0.00
-                        to: 1.00
-                        stepSize: 0.01
-                        value: Chiaki.settings.placeboGamutMappingPerceptualDeadzone
-                        onMoved: Chiaki.settings.placeboGamutMappingPerceptualDeadzone = value
-
-                        Label {
-                            anchors {
-                                left: parent.right
-                                verticalCenter: parent.verticalCenter
-                                leftMargin: 10
-                            }
-                            text: qsTr(parent.value.toFixed(2))
+                        C.ComboBox {
+                            Layout.preferredWidth: 300
+                            firstInFocusChain: true
+                            model: [qsTr("Clip"), qsTr("Perceptual"), qsTr("Soft Clip"), qsTr("Relative"), qsTr("Saturation"), qsTr("Absolute"), qsTr("Desaturate"), qsTr("Darken"), qsTr("Highlight"), qsTr("Linear")]
+                            currentIndex: Chiaki.settings.placeboGamutMappingFunction
+                            onActivated: index => Chiaki.settings.placeboGamutMappingFunction = index
                         }
-                        visible: Chiaki.settings.placeboGamutMappingFunction == PlaceboColorMappingDialog.GamutMappingFunction.Perceptual
                     }
 
-                    Label {
-                        Layout.alignment: Qt.AlignRight
-                        text: qsTr("(0.30)")
+                    SubRow {
                         visible: Chiaki.settings.placeboGamutMappingFunction == PlaceboColorMappingDialog.GamutMappingFunction.Perceptual
-                    }
+                        title: qsTr("Perceptual deadzone")
+                        description: qsTr("Share of in-range colors left untouched before compression starts.")
+                        modified: dialog.differs(Chiaki.settings.placeboGamutMappingPerceptualDeadzone, 0.30)
+                        defaultText: qsTr("0.30")
+                        onReset: Chiaki.settings.placeboGamutMappingPerceptualDeadzone = 0.30
 
-                    Label {
-                        Layout.alignment: Qt.AlignRight
-                        text: qsTr("Perceptual Strength:")
-                        visible: Chiaki.settings.placeboGamutMappingFunction == PlaceboColorMappingDialog.GamutMappingFunction.Perceptual
-                    }
-
-                    C.Slider {
-                        Layout.preferredWidth: 250
-                        from: 0.00
-                        to: 1.00
-                        stepSize: 0.01
-                        value: Chiaki.settings.placeboGamutMappingPerceptualStrength
-                        onMoved: Chiaki.settings.placeboGamutMappingPerceptualStrength = value
-
-                        Label {
-                            anchors {
-                                left: parent.right
-                                verticalCenter: parent.verticalCenter
-                                leftMargin: 10
-                            }
-                            text: qsTr(parent.value.toFixed(2))
+                        C.Slider {
+                            id: deadzoneSlider
+                            Layout.preferredWidth: 280
+                            from: 0.00
+                            to: 1.00
+                            stepSize: 0.01
+                            value: Chiaki.settings.placeboGamutMappingPerceptualDeadzone
+                            onMoved: Chiaki.settings.placeboGamutMappingPerceptualDeadzone = value
                         }
-                        visible: Chiaki.settings.placeboGamutMappingFunction == PlaceboColorMappingDialog.GamutMappingFunction.Perceptual
-
+                        ValueLabel { text: deadzoneSlider.value.toFixed(2) }
                     }
 
-                    Label {
-                        Layout.alignment: Qt.AlignRight
-                        text: qsTr("(0.80)")
+                    SubRow {
                         visible: Chiaki.settings.placeboGamutMappingFunction == PlaceboColorMappingDialog.GamutMappingFunction.Perceptual
+                        title: qsTr("Perceptual strength")
+                        description: qsTr("How strongly out-of-range colors are pulled in.")
+                        modified: dialog.differs(Chiaki.settings.placeboGamutMappingPerceptualStrength, 0.80)
+                        defaultText: qsTr("0.80")
+                        onReset: Chiaki.settings.placeboGamutMappingPerceptualStrength = 0.80
+
+                        C.Slider {
+                            id: perceptualStrengthSlider
+                            Layout.preferredWidth: 280
+                            from: 0.00
+                            to: 1.00
+                            stepSize: 0.01
+                            value: Chiaki.settings.placeboGamutMappingPerceptualStrength
+                            onMoved: Chiaki.settings.placeboGamutMappingPerceptualStrength = value
+                        }
+                        ValueLabel { text: perceptualStrengthSlider.value.toFixed(2) }
                     }
 
-                    Label {
-                        Layout.alignment: Qt.AlignRight
-                        text: qsTr("Colorimetric Gamma:")
+                    SubRow {
                         visible: Chiaki.settings.placeboGamutMappingFunction == PlaceboColorMappingDialog.GamutMappingFunction.Relative || Chiaki.settings.placeboGamutMappingFunction == PlaceboColorMappingDialog.GamutMappingFunction.Absolute || Chiaki.settings.placeboGamutMappingFunction == PlaceboColorMappingDialog.GamutMappingFunction.Darken
-                    }
+                        title: qsTr("Colorimetric gamma")
+                        description: qsTr("Gamma used while clipping, so brightness stays natural.")
+                        modified: dialog.differs(Chiaki.settings.placeboGamutMappingColorimetricGamma, 1.80)
+                        defaultText: qsTr("1.80")
+                        onReset: Chiaki.settings.placeboGamutMappingColorimetricGamma = 1.80
 
-                    C.Slider {
-                        Layout.preferredWidth: 250
-                        from: 0.00
-                        to: 10.00
-                        stepSize: 0.01
-                        value: Chiaki.settings.placeboGamutMappingColorimetricGamma
-                        onMoved: Chiaki.settings.placeboGamutMappingColorimetricGamma = value
-                        visible: Chiaki.settings.placeboGamutMappingFunction == PlaceboColorMappingDialog.GamutMappingFunction.Relative || Chiaki.settings.placeboGamutMappingFunction == PlaceboColorMappingDialog.GamutMappingFunction.Absolute || Chiaki.settings.placeboGamutMappingFunction == PlaceboColorMappingDialog.GamutMappingFunction.Darken
-
-                        Label {
-                            anchors {
-                                left: parent.right
-                                verticalCenter: parent.verticalCenter
-                                leftMargin: 10
-                            }
-                            text: qsTr(parent.value.toFixed(2))
+                        C.Slider {
+                            id: colorimetricGammaSlider
+                            Layout.preferredWidth: 280
+                            from: 0.00
+                            to: 10.00
+                            stepSize: 0.01
+                            value: Chiaki.settings.placeboGamutMappingColorimetricGamma
+                            onMoved: Chiaki.settings.placeboGamutMappingColorimetricGamma = value
                         }
+                        ValueLabel { text: colorimetricGammaSlider.value.toFixed(2) }
                     }
 
-                    Label {
-                        Layout.alignment: Qt.AlignRight
-                        text: qsTr("(1.80)")
-                        visible: Chiaki.settings.placeboGamutMappingFunction == PlaceboColorMappingDialog.GamutMappingFunction.Relative || Chiaki.settings.placeboGamutMappingFunction == PlaceboColorMappingDialog.GamutMappingFunction.Absolute || Chiaki.settings.placeboGamutMappingFunction == PlaceboColorMappingDialog.GamutMappingFunction.Darken
-                    }
-
-                    Label {
-                        Layout.alignment: Qt.AlignRight
-                        text: qsTr("Soft Clip Knee:")
+                    SubRow {
                         visible: Chiaki.settings.placeboGamutMappingFunction == PlaceboColorMappingDialog.GamutMappingFunction.Perceptual || Chiaki.settings.placeboGamutMappingFunction == PlaceboColorMappingDialog.GamutMappingFunction.SoftClip
-                    }
+                        title: qsTr("Soft clip knee")
+                        description: qsTr("Where soft compression begins. Lower starts sooner and looks gentler.")
+                        modified: dialog.differs(Chiaki.settings.placeboGamutMappingSoftClipKnee, 0.70)
+                        defaultText: qsTr("0.70")
+                        onReset: Chiaki.settings.placeboGamutMappingSoftClipKnee = 0.70
 
-                    C.Slider {
-                        Layout.preferredWidth: 250
-                        from: 0.00
-                        to: 1.00
-                        stepSize: 0.01
-                        value: Chiaki.settings.placeboGamutMappingSoftClipKnee
-                        onMoved: Chiaki.settings.placeboGamutMappingSoftClipKnee = value
-                        visible: Chiaki.settings.placeboGamutMappingFunction == PlaceboColorMappingDialog.GamutMappingFunction.Perceptual || Chiaki.settings.placeboGamutMappingFunction == PlaceboColorMappingDialog.GamutMappingFunction.SoftClip
-
-                        Label {
-                            anchors {
-                                left: parent.right
-                                verticalCenter: parent.verticalCenter
-                                leftMargin: 10
-                            }
-                            text: qsTr(parent.value.toFixed(2))
+                        C.Slider {
+                            id: softClipKneeSlider
+                            Layout.preferredWidth: 280
+                            from: 0.00
+                            to: 1.00
+                            stepSize: 0.01
+                            value: Chiaki.settings.placeboGamutMappingSoftClipKnee
+                            onMoved: Chiaki.settings.placeboGamutMappingSoftClipKnee = value
                         }
+                        ValueLabel { text: softClipKneeSlider.value.toFixed(2) }
                     }
 
-                    Label {
-                        Layout.alignment: Qt.AlignRight
-                        text: qsTr("(0.70)")
-                        visible: Chiaki.settings.placeboGamutMappingFunction == PlaceboColorMappingDialog.GamutMappingFunction.Perceptual || Chiaki.settings.placeboGamutMappingFunction == PlaceboColorMappingDialog.GamutMappingFunction.SoftClip
-                    }
-
-                    Label {
-                        Layout.alignment: Qt.AlignRight
-                        text: qsTr("Soft Clip Desaturation:")
+                    SubRow {
                         visible: Chiaki.settings.placeboGamutMappingFunction == PlaceboColorMappingDialog.GamutMappingFunction.SoftClip
-                    }
+                        title: qsTr("Soft clip desaturation")
+                        description: qsTr("How much out-of-range colors are washed out to fit.")
+                        modified: dialog.differs(Chiaki.settings.placeboGamutMappingSoftClipDesat, 0.35)
+                        defaultText: qsTr("0.35")
+                        onReset: Chiaki.settings.placeboGamutMappingSoftClipDesat = 0.35
 
-                    C.Slider {
-                        Layout.preferredWidth: 250
-                        from: 0.00
-                        to: 1.00
-                        stepSize: 0.01
-                        value: Chiaki.settings.placeboGamutMappingSoftClipDesat
-                        onMoved: Chiaki.settings.placeboGamutMappingSoftClipDesat = value
-                        visible: Chiaki.settings.placeboGamutMappingFunction == PlaceboColorMappingDialog.GamutMappingFunction.SoftClip
-
-                        Label {
-                            anchors {
-                                left: parent.right
-                                verticalCenter: parent.verticalCenter
-                                leftMargin: 10
-                            }
-                            text: qsTr(parent.value.toFixed(2))
+                        C.Slider {
+                            id: softClipDesatSlider
+                            Layout.preferredWidth: 280
+                            from: 0.00
+                            to: 1.00
+                            stepSize: 0.01
+                            value: Chiaki.settings.placeboGamutMappingSoftClipDesat
+                            onMoved: Chiaki.settings.placeboGamutMappingSoftClipDesat = value
                         }
-                    }
-
-                    Label {
-                        Layout.alignment: Qt.AlignRight
-                        text: qsTr("(0.35)")
-                        visible: Chiaki.settings.placeboGamutMappingFunction == PlaceboColorMappingDialog.GamutMappingFunction.SoftClip
+                        ValueLabel { text: softClipDesatSlider.value.toFixed(2) }
                     }
                 }
             }
 
-            Item {
+            C.SettingsPage {
                 // Gamut Mapping 2
-                GridLayout {
-                    anchors {
-                        top: parent.top
-                        horizontalCenter: parent.horizontalCenter
-                        topMargin: 20
+                C.Section {
+                    title: qsTr("3D LUT")
+                    description: qsTr("Lookup table used for gamut mapping. Larger sizes are more accurate but use more GPU memory.")
+
+                    C.SettingRow {
+                        title: qsTr("LUT 3D size I")
+                        description: qsTr("Steps along brightness (intensity).")
+                        modified: Chiaki.settings.placeboGamutMappingLut3dSizeI != 48
+                        defaultText: qsTr("48")
+                        onReset: Chiaki.settings.placeboGamutMappingLut3dSizeI = 48
+
+                        C.Slider {
+                            id: lutSizeISlider
+                            Layout.preferredWidth: 280
+                            from: 0
+                            to: 1024
+                            stepSize: 1
+                            value: Chiaki.settings.placeboGamutMappingLut3dSizeI
+                            onMoved: Chiaki.settings.placeboGamutMappingLut3dSizeI = value
+                        }
+                        ValueLabel { text: Math.round(lutSizeISlider.value) }
                     }
-                    columns: 3
-                    rowSpacing: 10
-                    columnSpacing: 20
 
-                    Label {
-                        Layout.alignment: Qt.AlignRight
-                        text: qsTr("LUT 3D Size I:")
+                    C.SettingRow {
+                        title: qsTr("LUT 3D size C")
+                        description: qsTr("Steps along colorfulness (chroma).")
+                        modified: Chiaki.settings.placeboGamutMappingLut3dSizeC != 32
+                        defaultText: qsTr("32")
+                        onReset: Chiaki.settings.placeboGamutMappingLut3dSizeC = 32
+
+                        C.Slider {
+                            id: lutSizeCSlider
+                            Layout.preferredWidth: 280
+                            from: 0
+                            to: 1024
+                            stepSize: 1
+                            value: Chiaki.settings.placeboGamutMappingLut3dSizeC
+                            onMoved: Chiaki.settings.placeboGamutMappingLut3dSizeC = value
+                        }
+                        ValueLabel { text: Math.round(lutSizeCSlider.value) }
                     }
 
-                    C.Slider {
-                        Layout.preferredWidth: 250
-                        from: 0
-                        to: 1024
-                        stepSize: 1
-                        value: Chiaki.settings.placeboGamutMappingLut3dSizeI
-                        onMoved: Chiaki.settings.placeboGamutMappingLut3dSizeI = value
+                    C.SettingRow {
+                        title: qsTr("LUT 3D size h")
+                        description: qsTr("Steps around the color wheel (hue).")
+                        modified: Chiaki.settings.placeboGamutMappingLut3dSizeH != 256
+                        defaultText: qsTr("256")
+                        onReset: Chiaki.settings.placeboGamutMappingLut3dSizeH = 256
 
-                        Label {
-                            anchors {
-                                left: parent.right
-                                verticalCenter: parent.verticalCenter
-                                leftMargin: 10
-                            }
-                            text: qsTr("%1").arg(parent.value)
+                        C.Slider {
+                            id: lutSizeHSlider
+                            Layout.preferredWidth: 280
+                            from: 0
+                            to: 1024
+                            stepSize: 1
+                            value: Chiaki.settings.placeboGamutMappingLut3dSizeH
+                            onMoved: Chiaki.settings.placeboGamutMappingLut3dSizeH = value
+                        }
+                        ValueLabel { text: Math.round(lutSizeHSlider.value) }
+                    }
+
+                    C.SettingRow {
+                        title: qsTr("Tricubic interpolation")
+                        description: qsTr("Smoother blending between LUT points, at some GPU cost (LUT 3D tricubic).")
+                        modified: Chiaki.settings.placeboGamutMappingLut3dTricubicEnabled
+                        defaultText: qsTr("Off")
+                        onReset: Chiaki.settings.placeboGamutMappingLut3dTricubicEnabled = false
+
+                        C.CheckBox {
+                            checked: Chiaki.settings.placeboGamutMappingLut3dTricubicEnabled
+                            onToggled: Chiaki.settings.placeboGamutMappingLut3dTricubicEnabled = checked
                         }
                     }
+                }
 
-                    Label {
-                        Layout.alignment: Qt.AlignRight
-                        text: qsTr("(48)")
-                    }
+                C.Section {
+                    title: qsTr("Wide gamut")
 
-                    Label {
-                        Layout.alignment: Qt.AlignRight
-                        text: qsTr("LUT 3D Size C:")
-                    }
+                    C.SettingRow {
+                        title: qsTr("Gamut expansion")
+                        description: qsTr("Stretches standard colors to fill a wide-gamut display. More vivid, less accurate.")
+                        modified: Chiaki.settings.placeboGamutMappingGamutExpansionEnabled
+                        defaultText: qsTr("Off")
+                        onReset: Chiaki.settings.placeboGamutMappingGamutExpansionEnabled = false
 
-                    C.Slider {
-                        Layout.preferredWidth: 250
-                        from: 0
-                        to: 1024
-                        stepSize: 1
-                        value: Chiaki.settings.placeboGamutMappingLut3dSizeC
-                        onMoved: Chiaki.settings.placeboGamutMappingLut3dSizeC = value
-
-                        Label {
-                            anchors {
-                                left: parent.right
-                                verticalCenter: parent.verticalCenter
-                                leftMargin: 10
-                            }
-                            text: qsTr("%1").arg(parent.value)
+                        C.CheckBox {
+                            checked: Chiaki.settings.placeboGamutMappingGamutExpansionEnabled
+                            onToggled: Chiaki.settings.placeboGamutMappingGamutExpansionEnabled = checked
                         }
-                    }
-
-                    Label {
-                        Layout.alignment: Qt.AlignRight
-                        text: qsTr("(32)")
-                    }
-
-                    Label {
-                        Layout.alignment: Qt.AlignRight
-                        text: qsTr("LUT 3D Size h:")
-                    }
-
-                    C.Slider {
-                        Layout.preferredWidth: 250
-                        from: 0
-                        to: 1024
-                        stepSize: 1
-                        value: Chiaki.settings.placeboGamutMappingLut3dSizeH
-                        onMoved: Chiaki.settings.placeboGamutMappingLut3dSizeH = value
-
-                        Label {
-                            anchors {
-                                left: parent.right
-                                verticalCenter: parent.verticalCenter
-                                leftMargin: 10
-                            }
-                            text: qsTr("%1").arg(parent.value)
-                        }
-                    }
-
-                    Label {
-                        Layout.alignment: Qt.AlignRight
-                        text: qsTr("(256)")
-                    }
-
-                    Label {
-                        Layout.alignment: Qt.AlignRight
-                        text: qsTr("LUT 3D Tricubic Enabled:")
-                    }
-
-                    C.CheckBox {
-                        text: qsTr("Enable Tricubic Interpolation for 3DLUTs")
-                        checked: Chiaki.settings.placeboGamutMappingLut3dTricubicEnabled
-                        onToggled: Chiaki.settings.placeboGamutMappingLut3dTricubicEnabled = checked
-                    }
-
-                    Label {
-                        Layout.alignment: Qt.AlignRight
-                        text: qsTr("(Unchecked)")
-                    }
-
-                    Label {
-                        Layout.alignment: Qt.AlignRight
-                        text: qsTr("Gamut Expansion Enabled:")
-                    }
-
-                    C.CheckBox {
-                        text: qsTr("Enable Gamut Expansion")
-                        checked: Chiaki.settings.placeboGamutMappingGamutExpansionEnabled
-                        onToggled: Chiaki.settings.placeboGamutMappingGamutExpansionEnabled = checked
-                    }
-
-                    Label {
-                        Layout.alignment: Qt.AlignRight
-                        text: qsTr("(Unchecked)")
                     }
                 }
             }
 
-            Item {
+            C.SettingsPage {
                 // Tone-mapping 1
-                GridLayout {
-                    anchors {
-                        top: parent.top
-                        horizontalCenter: parent.horizontalCenter
-                        topMargin: 20
-                    }
-                    columns: 3
-                    rowSpacing: 10
-                    columnSpacing: 20
+                C.Section {
+                    title: qsTr("Tone mapping")
+                    description: qsTr("How HDR brightness is squeezed into what this display can show.")
 
-                    Label {
-                        Layout.alignment: Qt.AlignRight
-                        text: qsTr("Tone-mapping Function:")
-                    }
+                    C.SettingRow {
+                        title: qsTr("Tone-mapping function")
+                        description: qsTr("The curve that compresses highlights. Each curve has its own options on Curve tuning.")
+                        modified: Chiaki.settings.placeboToneMappingFunction != PlaceboColorMappingDialog.ToneMappingFunction.Spline
+                        defaultText: qsTr("Spline")
+                        onReset: Chiaki.settings.placeboToneMappingFunction = PlaceboColorMappingDialog.ToneMappingFunction.Spline
 
-                    C.ComboBox {
-                        Layout.preferredWidth: 400
-                        firstInFocusChain: true
-                        model: [qsTr("Clip"), qsTr("Spline"), qsTr("St2094-40"), qsTr("St-2094-10"), qsTr("Bt2390"), qsTr("Bt2446a"), qsTr("Reinhard"), qsTr("Mobius"), qsTr("Hable"), qsTr("Gamma"), qsTr("Linear"), qsTr("Linear Light")]
-                        currentIndex: Chiaki.settings.placeboToneMappingFunction
-                        onActivated: index => Chiaki.settings.placeboToneMappingFunction = index
+                        C.ComboBox {
+                            Layout.preferredWidth: 300
+                            firstInFocusChain: true
+                            model: [qsTr("Clip"), qsTr("Spline"), qsTr("St2094-40"), qsTr("St-2094-10"), qsTr("Bt2390"), qsTr("Bt2446a"), qsTr("Reinhard"), qsTr("Mobius"), qsTr("Hable"), qsTr("Gamma"), qsTr("Linear"), qsTr("Linear Light")]
+                            currentIndex: Chiaki.settings.placeboToneMappingFunction
+                            onActivated: index => Chiaki.settings.placeboToneMappingFunction = index
+                        }
                     }
 
-                    Label {
-                        Layout.alignment: Qt.AlignRight
-                        text: qsTr("(Spline)")
-                    }
-
-                    Label {
-                        Layout.alignment: Qt.AlignRight
-                        text: qsTr("Knee Adaptation:")
+                    SubRow {
                         visible: Chiaki.settings.placeboToneMappingFunction == PlaceboColorMappingDialog.ToneMappingFunction.Spline || Chiaki.settings.placeboToneMappingFunction == PlaceboColorMappingDialog.ToneMappingFunction.St209440 || Chiaki.settings.placeboToneMappingFunction == PlaceboColorMappingDialog.ToneMappingFunction.St209410
-                    }
+                        title: qsTr("Knee adaptation")
+                        description: qsTr("How much the knee follows the scene's average brightness. 1 fully adapts, 0 stays fixed.")
+                        modified: dialog.differs(Chiaki.settings.placeboToneMappingKneeAdaptation, 0.40)
+                        defaultText: qsTr("0.40")
+                        onReset: Chiaki.settings.placeboToneMappingKneeAdaptation = 0.40
 
-                    C.Slider {
-                        id: kneeadaptation
-                        Layout.preferredWidth: 250
-                        from: 0.00
-                        to: 1.00
-                        stepSize: 0.01
-                        value: Chiaki.settings.placeboToneMappingKneeAdaptation
-                        onMoved: Chiaki.settings.placeboToneMappingKneeAdaptation = value
-                        visible: Chiaki.settings.placeboToneMappingFunction == PlaceboColorMappingDialog.ToneMappingFunction.Spline || Chiaki.settings.placeboToneMappingFunction == PlaceboColorMappingDialog.ToneMappingFunction.St209440 || Chiaki.settings.placeboToneMappingFunction == PlaceboColorMappingDialog.ToneMappingFunction.St209410
-
-                        Label {
-                            anchors {
-                                left: parent.right
-                                verticalCenter: parent.verticalCenter
-                                leftMargin: 10
-                            }
-                            text: qsTr(parent.value.toFixed(2))
+                        C.Slider {
+                            id: kneeadaptation
+                            Layout.preferredWidth: 280
+                            from: 0.00
+                            to: 1.00
+                            stepSize: 0.01
+                            value: Chiaki.settings.placeboToneMappingKneeAdaptation
+                            onMoved: Chiaki.settings.placeboToneMappingKneeAdaptation = value
                         }
+                        ValueLabel { text: kneeadaptation.value.toFixed(2) }
                     }
 
-                    Label {
-                        Layout.alignment: Qt.AlignRight
-                        text: qsTr("(0.40)")
-                        visible: Chiaki.settings.placeboToneMappingFunction == PlaceboColorMappingDialog.ToneMappingFunction.Spline || Chiaki.settings.placeboToneMappingFunction == PlaceboColorMappingDialog.ToneMappingFunction.St209440 || Chiaki.settings.placeboToneMappingFunction == PlaceboColorMappingDialog.ToneMappingFunction.St209410
-                    }
-
-                    Label {
-                        Layout.alignment: Qt.AlignRight
-                        text: qsTr("Knee Minimum:")
+                    SubRow {
                         visible: kneeadaptation.visible
-                    }
+                        title: qsTr("Knee minimum")
+                        description: qsTr("Lowest the knee can go. The knee is where highlight compression starts.")
+                        modified: dialog.differs(Chiaki.settings.placeboToneMappingKneeMinimum, 0.10)
+                        defaultText: qsTr("0.10")
+                        onReset: Chiaki.settings.placeboToneMappingKneeMinimum = 0.10
 
-                    C.Slider {
-                        Layout.preferredWidth: 250
-                        from: 0.00
-                        to: 0.50
-                        stepSize: 0.01
-                        value: Chiaki.settings.placeboToneMappingKneeMinimum
-                        onMoved: Chiaki.settings.placeboToneMappingKneeMinimum = value
-                        visible: kneeadaptation.visible
-
-                        Label {
-                            anchors {
-                                left: parent.right
-                                verticalCenter: parent.verticalCenter
-                                leftMargin: 10
-                            }
-                            text: qsTr(parent.value.toFixed(2))
+                        C.Slider {
+                            id: kneeMinimumSlider
+                            Layout.preferredWidth: 280
+                            from: 0.00
+                            to: 0.50
+                            stepSize: 0.01
+                            value: Chiaki.settings.placeboToneMappingKneeMinimum
+                            onMoved: Chiaki.settings.placeboToneMappingKneeMinimum = value
                         }
+                        ValueLabel { text: kneeMinimumSlider.value.toFixed(2) }
                     }
 
-                    Label {
-                        Layout.alignment: Qt.AlignRight
-                        text: qsTr("(0.10)")
+                    SubRow {
                         visible: kneeadaptation.visible
-                    }
+                        title: qsTr("Knee maximum")
+                        description: qsTr("Highest the knee can go.")
+                        modified: dialog.differs(Chiaki.settings.placeboToneMappingKneeMaximum, 0.80)
+                        defaultText: qsTr("0.80")
+                        onReset: Chiaki.settings.placeboToneMappingKneeMaximum = 0.80
 
-                    Label {
-                        Layout.alignment: Qt.AlignRight
-                        text: qsTr("Knee Maximum:")
-                        visible: kneeadaptation.visible
-                    }
-
-                    C.Slider {
-                        Layout.preferredWidth: 250
-                        from: 0.50
-                        to: 1.00
-                        stepSize: 0.01
-                        value: Chiaki.settings.placeboToneMappingKneeMaximum
-                        onMoved: Chiaki.settings.placeboToneMappingKneeMaximum = value
-                        visible: kneeadaptation.visible
-
-                        Label {
-                            anchors {
-                                left: parent.right
-                                verticalCenter: parent.verticalCenter
-                                leftMargin: 10
-                            }
-                            text: qsTr(parent.value.toFixed(2))
+                        C.Slider {
+                            id: kneeMaximumSlider
+                            Layout.preferredWidth: 280
+                            from: 0.50
+                            to: 1.00
+                            stepSize: 0.01
+                            value: Chiaki.settings.placeboToneMappingKneeMaximum
+                            onMoved: Chiaki.settings.placeboToneMappingKneeMaximum = value
                         }
+                        ValueLabel { text: kneeMaximumSlider.value.toFixed(2) }
                     }
 
-                    Label {
-                        Layout.alignment: Qt.AlignRight
-                        text: qsTr("(0.80)")
-                        visible: kneeadaptation.visible
-                    }
+                    C.SettingRow {
+                        title: qsTr("Knee default")
+                        description: qsTr("Knee used when the scene's brightness is unknown.")
+                        modified: dialog.differs(Chiaki.settings.placeboToneMappingKneeDefault, 0.40)
+                        defaultText: qsTr("0.40")
+                        onReset: Chiaki.settings.placeboToneMappingKneeDefault = 0.40
 
-                    Label {
-                        Layout.alignment: Qt.AlignRight
-                        text: qsTr("Knee Default:")
-                    }
-
-                    C.Slider {
-                        Layout.preferredWidth: 250
-                        from: 0.00
-                        to: 1.00
-                        stepSize: 0.01
-                        value: Chiaki.settings.placeboToneMappingKneeDefault
-                        onMoved: Chiaki.settings.placeboToneMappingKneeDefault = value
-
-                        Label {
-                            anchors {
-                                left: parent.right
-                                verticalCenter: parent.verticalCenter
-                                leftMargin: 10
-                            }
-                            text: qsTr(parent.value.toFixed(2))
+                        C.Slider {
+                            id: kneeDefaultSlider
+                            Layout.preferredWidth: 280
+                            from: 0.00
+                            to: 1.00
+                            stepSize: 0.01
+                            value: Chiaki.settings.placeboToneMappingKneeDefault
+                            onMoved: Chiaki.settings.placeboToneMappingKneeDefault = value
                         }
+                        ValueLabel { text: kneeDefaultSlider.value.toFixed(2) }
                     }
 
-                    Label {
-                        Layout.alignment: Qt.AlignRight
-                        text: qsTr("(0.40)")
-                    }
-
-                    Label {
-                        Layout.alignment: Qt.AlignRight
-                        text: qsTr("Knee Offset:")
+                    SubRow {
                         visible: Chiaki.settings.placeboToneMappingFunction == PlaceboColorMappingDialog.ToneMappingFunction.Bt2390
-                    }
+                        title: qsTr("Knee offset")
+                        description: qsTr("Moves the BT.2390 knee. Higher keeps more highlight detail.")
+                        modified: dialog.differs(Chiaki.settings.placeboToneMappingKneeOffset, 1.00)
+                        defaultText: qsTr("1.00")
+                        onReset: Chiaki.settings.placeboToneMappingKneeOffset = 1.00
 
-                    C.Slider {
-                        Layout.preferredWidth: 250
-                        from: 0.50
-                        to: 2.00
-                        stepSize: 0.01
-                        value: Chiaki.settings.placeboToneMappingKneeOffset
-                        onMoved: Chiaki.settings.placeboToneMappingKneeOffset = value
-                        visible: Chiaki.settings.placeboToneMappingFunction == PlaceboColorMappingDialog.ToneMappingFunction.Bt2390
-
-                        Label {
-                            anchors {
-                                left: parent.right
-                                verticalCenter: parent.verticalCenter
-                                leftMargin: 10
-                            }
-                            text: qsTr(parent.value.toFixed(2))
+                        C.Slider {
+                            id: kneeOffsetSlider
+                            Layout.preferredWidth: 280
+                            from: 0.50
+                            to: 2.00
+                            stepSize: 0.01
+                            value: Chiaki.settings.placeboToneMappingKneeOffset
+                            onMoved: Chiaki.settings.placeboToneMappingKneeOffset = value
                         }
-                    }
-
-                    Label {
-                        Layout.alignment: Qt.AlignRight
-                        text: qsTr("(1.00)")
-                        visible: Chiaki.settings.placeboToneMappingFunction == PlaceboColorMappingDialog.ToneMappingFunction.Bt2390
+                        ValueLabel { text: kneeOffsetSlider.value.toFixed(2) }
                     }
                 }
             }
 
-            Item {
+            C.SettingsPage {
                 // Tone-mapping 2
-                GridLayout {
-                    anchors {
-                        top: parent.top
-                        horizontalCenter: parent.horizontalCenter
-                        topMargin: 20
-                    }
-                    columns: 3
-                    rowSpacing: 10
-                    columnSpacing: 100
+                C.Section {
+                    visible: Chiaki.settings.placeboToneMappingFunction == PlaceboColorMappingDialog.ToneMappingFunction.Spline
+                    title: qsTr("Spline curve")
 
-                    Label {
-                        Layout.alignment: Qt.AlignRight
-                        text: qsTr("Slope Tuning:")
+                    C.SettingRow {
                         visible: Chiaki.settings.placeboToneMappingFunction == PlaceboColorMappingDialog.ToneMappingFunction.Spline
-                    }
+                        title: qsTr("Slope tuning")
+                        description: qsTr("Steepness of the curve's midtones. Higher gives more punch.")
+                        modified: dialog.differs(Chiaki.settings.placeboToneMappingSlopeTuning, 1.5)
+                        defaultText: qsTr("1.5")
+                        onReset: Chiaki.settings.placeboToneMappingSlopeTuning = 1.5
 
-                    C.Slider {
-                        Layout.preferredWidth: 250
-                        from: 0.0
-                        to: 10.0
-                        stepSize: 0.1
-                        value: Chiaki.settings.placeboToneMappingSlopeTuning
-                        onMoved: Chiaki.settings.placeboToneMappingSlopeTuning = value
-                        visible: Chiaki.settings.placeboToneMappingFunction == PlaceboColorMappingDialog.ToneMappingFunction.Spline
-
-                        Label {
+                        C.Slider {
+                            id: slopeTuningSlider
+                            Layout.preferredWidth: 280
+                            from: 0.0
+                            to: 10.0
+                            stepSize: 0.1
+                            value: Chiaki.settings.placeboToneMappingSlopeTuning
+                            onMoved: Chiaki.settings.placeboToneMappingSlopeTuning = value
+                        }
+                        ValueLabel {
                             id: slopeTuningLabel
-                            anchors {
-                                left: parent.right
-                                verticalCenter: parent.verticalCenter
-                                leftMargin: 10
-                            }
-                            text: qsTr(parent.value.toFixed(1))
+                            text: slopeTuningSlider.value.toFixed(1)
                         }
                     }
 
-                    Label {
-                        Layout.alignment: Qt.AlignRight
-                        text: qsTr("(1.5)")
+                    C.SettingRow {
                         visible: Chiaki.settings.placeboToneMappingFunction == PlaceboColorMappingDialog.ToneMappingFunction.Spline
-                    }
+                        title: qsTr("Slope offset")
+                        description: qsTr("Raises the curve's starting slope, lifting dark midtones.")
+                        modified: dialog.differs(Chiaki.settings.placeboToneMappingSlopeOffset, 0.20)
+                        defaultText: qsTr("0.20")
+                        onReset: Chiaki.settings.placeboToneMappingSlopeOffset = 0.20
 
-                    Label {
-                        Layout.alignment: Qt.AlignRight
-                        text: qsTr("Slope Offset:")
-                        visible: Chiaki.settings.placeboToneMappingFunction == PlaceboColorMappingDialog.ToneMappingFunction.Spline
-                    }
-
-                    C.Slider {
-                        Layout.preferredWidth: 250
-                        from: 0.00
-                        to: 1.00
-                        stepSize: 0.01
-                        value: Chiaki.settings.placeboToneMappingSlopeOffset
-                        onMoved: Chiaki.settings.placeboToneMappingSlopeOffset = value
-                        visible: Chiaki.settings.placeboToneMappingFunction == PlaceboColorMappingDialog.ToneMappingFunction.Spline
-
-                        Label {
-                            anchors {
-                                left: parent.right
-                                verticalCenter: parent.verticalCenter
-                                leftMargin: 10
-                            }
-                            text: qsTr(parent.value.toFixed(2))
+                        C.Slider {
+                            id: slopeOffsetSlider
+                            Layout.preferredWidth: 280
+                            from: 0.00
+                            to: 1.00
+                            stepSize: 0.01
+                            value: Chiaki.settings.placeboToneMappingSlopeOffset
+                            onMoved: Chiaki.settings.placeboToneMappingSlopeOffset = value
                         }
+                        ValueLabel { text: slopeOffsetSlider.value.toFixed(2) }
                     }
 
-                    Label {
-                        Layout.alignment: Qt.AlignRight
-                        text: qsTr("(0.20)")
+                    C.SettingRow {
                         visible: Chiaki.settings.placeboToneMappingFunction == PlaceboColorMappingDialog.ToneMappingFunction.Spline
-                    }
+                        title: qsTr("Spline contrast")
+                        description: qsTr("Contrast of the compressed highlights.")
+                        modified: dialog.differs(Chiaki.settings.placeboToneMappingSplineContrast, 0.50)
+                        defaultText: qsTr("0.50")
+                        onReset: Chiaki.settings.placeboToneMappingSplineContrast = 0.50
 
-                    Label {
-                        Layout.alignment: Qt.AlignRight
-                        text: qsTr("Spline Contrast:")
-                        visible: Chiaki.settings.placeboToneMappingFunction == PlaceboColorMappingDialog.ToneMappingFunction.Spline
-                    }
-
-                    C.Slider {
-                        Layout.preferredWidth: 250
-                        from: 0.00
-                        to: 1.50
-                        stepSize: 0.01
-                        value: Chiaki.settings.placeboToneMappingSplineContrast
-                        onMoved: Chiaki.settings.placeboToneMappingSplineContrast = value
-                        visible: Chiaki.settings.placeboToneMappingFunction == PlaceboColorMappingDialog.ToneMappingFunction.Spline
-
-                        Label {
-                            anchors {
-                                left: parent.right
-                                verticalCenter: parent.verticalCenter
-                                leftMargin: 10
-                            }
-                            text: qsTr(parent.value.toFixed(2))
+                        C.Slider {
+                            id: splineContrastSlider
+                            Layout.preferredWidth: 280
+                            from: 0.00
+                            to: 1.50
+                            stepSize: 0.01
+                            value: Chiaki.settings.placeboToneMappingSplineContrast
+                            onMoved: Chiaki.settings.placeboToneMappingSplineContrast = value
                         }
+                        ValueLabel { text: splineContrastSlider.value.toFixed(2) }
                     }
+                }
 
-                    Label {
-                        Layout.alignment: Qt.AlignRight
-                        text: qsTr("(0.50)")
-                        visible: Chiaki.settings.placeboToneMappingFunction == PlaceboColorMappingDialog.ToneMappingFunction.Spline
-                    }
+                C.Section {
+                    visible: Chiaki.settings.placeboToneMappingFunction == PlaceboColorMappingDialog.ToneMappingFunction.Reinhard
+                    title: qsTr("Reinhard curve")
 
-                    Label {
-                        Layout.alignment: Qt.AlignRight
-                        text: qsTr("Reinhard Contrast:")
+                    C.SettingRow {
                         visible: Chiaki.settings.placeboToneMappingFunction == PlaceboColorMappingDialog.ToneMappingFunction.Reinhard
-                    }
+                        title: qsTr("Reinhard contrast")
+                        description: qsTr("Local contrast kept in the highlights.")
+                        modified: dialog.differs(Chiaki.settings.placeboToneMappingReinhardContrast, 0.50)
+                        defaultText: qsTr("0.50")
+                        onReset: Chiaki.settings.placeboToneMappingReinhardContrast = 0.50
 
-                    C.Slider {
-                        Layout.preferredWidth: 250
-                        from: 0.00
-                        to: 1.00
-                        stepSize: 0.01
-                        value: Chiaki.settings.placeboToneMappingReinhardContrast
-                        onMoved: Chiaki.settings.placeboToneMappingReinhardContrast = value
-                        visible: Chiaki.settings.placeboToneMappingFunction == PlaceboColorMappingDialog.ToneMappingFunction.Reinhard
-
-                        Label {
-                            anchors {
-                                left: parent.right
-                                verticalCenter: parent.verticalCenter
-                                leftMargin: 10
-                            }
-                            text: qsTr(parent.value.toFixed(2))
+                        C.Slider {
+                            id: reinhardContrastSlider
+                            Layout.preferredWidth: 280
+                            from: 0.00
+                            to: 1.00
+                            stepSize: 0.01
+                            value: Chiaki.settings.placeboToneMappingReinhardContrast
+                            onMoved: Chiaki.settings.placeboToneMappingReinhardContrast = value
                         }
+                        ValueLabel { text: reinhardContrastSlider.value.toFixed(2) }
                     }
+                }
 
-                    Label {
-                        Layout.alignment: Qt.AlignRight
-                        text: qsTr("(0.50)")
-                        visible: Chiaki.settings.placeboToneMappingFunction == PlaceboColorMappingDialog.ToneMappingFunction.Reinhard
-                    }
+                C.Section {
+                    visible: Chiaki.settings.placeboToneMappingFunction == PlaceboColorMappingDialog.ToneMappingFunction.Mobius || Chiaki.settings.placeboToneMappingFunction == PlaceboColorMappingDialog.ToneMappingFunction.Gamma
+                    title: qsTr("Mobius and gamma curves")
 
-                    Label {
-                        Layout.alignment: Qt.AlignRight
-                        text: qsTr("Linear Knee:")
+                    C.SettingRow {
                         visible: Chiaki.settings.placeboToneMappingFunction == PlaceboColorMappingDialog.ToneMappingFunction.Mobius || Chiaki.settings.placeboToneMappingFunction == PlaceboColorMappingDialog.ToneMappingFunction.Gamma
-                    }
+                        title: qsTr("Linear knee")
+                        description: qsTr("Brightness kept unchanged before highlights start to roll off.")
+                        modified: dialog.differs(Chiaki.settings.placeboToneMappingLinearKnee, 0.30)
+                        defaultText: qsTr("0.30")
+                        onReset: Chiaki.settings.placeboToneMappingLinearKnee = 0.30
 
-                    C.Slider {
-                        Layout.preferredWidth: 250
-                        from: 0.00
-                        to: 1.00
-                        stepSize: 0.01
-                        value: Chiaki.settings.placeboToneMappingLinearKnee
-                        onMoved: Chiaki.settings.placeboToneMappingLinearKnee = value
-                        visible: Chiaki.settings.placeboToneMappingFunction == PlaceboColorMappingDialog.ToneMappingFunction.Mobius || Chiaki.settings.placeboToneMappingFunction == PlaceboColorMappingDialog.ToneMappingFunction.Gamma
-
-                        Label {
-                            anchors {
-                                left: parent.right
-                                verticalCenter: parent.verticalCenter
-                                leftMargin: 10
-                            }
-                            text: qsTr(parent.value.toFixed(2))
+                        C.Slider {
+                            id: linearKneeSlider
+                            Layout.preferredWidth: 280
+                            from: 0.00
+                            to: 1.00
+                            stepSize: 0.01
+                            value: Chiaki.settings.placeboToneMappingLinearKnee
+                            onMoved: Chiaki.settings.placeboToneMappingLinearKnee = value
                         }
+                        ValueLabel { text: linearKneeSlider.value.toFixed(2) }
                     }
+                }
 
-                    Label {
-                        Layout.alignment: Qt.AlignRight
-                        text: qsTr("(0.3)")
-                        visible: Chiaki.settings.placeboToneMappingFunction == PlaceboColorMappingDialog.ToneMappingFunction.Mobius || Chiaki.settings.placeboToneMappingFunction == PlaceboColorMappingDialog.ToneMappingFunction.Gamma
-                    }
+                C.Section {
+                    visible: Chiaki.settings.placeboToneMappingFunction == PlaceboColorMappingDialog.ToneMappingFunction.Linear || Chiaki.settings.placeboToneMappingFunction == PlaceboColorMappingDialog.ToneMappingFunction.LinearLight
+                    title: qsTr("Linear curves")
 
-                    Label {
-                        Layout.alignment: Qt.AlignRight
-                        text: qsTr("Exposure:")
+                    C.SettingRow {
                         visible: Chiaki.settings.placeboToneMappingFunction == PlaceboColorMappingDialog.ToneMappingFunction.Linear || Chiaki.settings.placeboToneMappingFunction == PlaceboColorMappingDialog.ToneMappingFunction.LinearLight
-                    }
+                        title: qsTr("Exposure")
+                        description: qsTr("Overall brightness scale. 1.0 is unchanged.")
+                        modified: dialog.differs(Chiaki.settings.placeboToneMappingExposure, 1.0)
+                        defaultText: qsTr("1.0")
+                        onReset: Chiaki.settings.placeboToneMappingExposure = 1.0
 
-                    C.Slider {
-                        Layout.preferredWidth: 250
-                        from: 0.0
-                        to: 10.0
-                        stepSize: 0.1
-                        value: Chiaki.settings.placeboToneMappingExposure
-                        onMoved: Chiaki.settings.placeboToneMappingExposure = value
-                        visible: Chiaki.settings.placeboToneMappingFunction == PlaceboColorMappingDialog.ToneMappingFunction.Linear || Chiaki.settings.placeboToneMappingFunction == PlaceboColorMappingDialog.ToneMappingFunction.LinearLight
-
-                        Label {
-                            anchors {
-                                left: parent.right
-                                verticalCenter: parent.verticalCenter
-                                leftMargin: 10
-                            }
-                            text: qsTr(parent.value.toFixed(1))
+                        C.Slider {
+                            id: exposureSlider
+                            Layout.preferredWidth: 280
+                            from: 0.0
+                            to: 10.0
+                            stepSize: 0.1
+                            value: Chiaki.settings.placeboToneMappingExposure
+                            onMoved: Chiaki.settings.placeboToneMappingExposure = value
                         }
+                        ValueLabel { text: exposureSlider.value.toFixed(1) }
                     }
+                }
 
+                // Empty state: the chosen curve has nothing to tune here.
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    Layout.topMargin: C.Theme.space6
+                    spacing: C.Theme.space3
+                    visible: !(Chiaki.settings.placeboToneMappingFunction == PlaceboColorMappingDialog.ToneMappingFunction.Spline
+                               || Chiaki.settings.placeboToneMappingFunction == PlaceboColorMappingDialog.ToneMappingFunction.Reinhard
+                               || Chiaki.settings.placeboToneMappingFunction == PlaceboColorMappingDialog.ToneMappingFunction.Mobius
+                               || Chiaki.settings.placeboToneMappingFunction == PlaceboColorMappingDialog.ToneMappingFunction.Gamma
+                               || Chiaki.settings.placeboToneMappingFunction == PlaceboColorMappingDialog.ToneMappingFunction.Linear
+                               || Chiaki.settings.placeboToneMappingFunction == PlaceboColorMappingDialog.ToneMappingFunction.LinearLight)
+
+                    C.Icon {
+                        Layout.alignment: Qt.AlignHCenter
+                        name: "info"
+                        size: 32
+                        color: C.Theme.textTertiary
+                    }
                     Label {
-                        Layout.alignment: Qt.AlignRight
-                        text: qsTr("(1.0)")
-                        visible: Chiaki.settings.placeboToneMappingFunction == PlaceboColorMappingDialog.ToneMappingFunction.Linear || Chiaki.settings.placeboToneMappingFunction == PlaceboColorMappingDialog.ToneMappingFunction.LinearLight
+                        Layout.fillWidth: true
+                        horizontalAlignment: Text.AlignHCenter
+                        wrapMode: Text.Wrap
+                        text: qsTr("This tone-mapping function has no extra settings. Spline, Reinhard, Mobius, Gamma and the Linear curves can be tuned here.")
+                        font.pixelSize: C.Theme.fontBody
+                        color: C.Theme.textSecondary
                     }
                 }
             }
-            
-            Item {
+
+            C.SettingsPage {
                 // Tone-mapping 3
-                GridLayout {
-                    anchors {
-                        top: parent.top
-                        horizontalCenter: parent.horizontalCenter
-                        topMargin: 20
-                    }
-                    columns: 3
-                    rowSpacing: 10
-                    columnSpacing: 20
+                C.Section {
+                    title: qsTr("HDR source")
 
-                   Label {
-                        Layout.alignment: Qt.AlignRight
-                        text: qsTr("Inverse Tone-mapping Enabled:")
-                    }
+                    C.SettingRow {
+                        title: qsTr("Inverse tone mapping")
+                        description: qsTr("Expands SDR content to use an HDR display's extra brightness.")
+                        modified: Chiaki.settings.placeboToneMappingInverseToneMappingEnabled
+                        defaultText: qsTr("Off")
+                        onReset: Chiaki.settings.placeboToneMappingInverseToneMappingEnabled = false
 
-                    C.CheckBox {
-                        text: qsTr("Enable Inverse Tone-mapping")
-                        checked: Chiaki.settings.placeboToneMappingInverseToneMappingEnabled
-                        onToggled: Chiaki.settings.placeboToneMappingInverseToneMappingEnabled = checked
-                    }
-
-                    Label {
-                        Layout.alignment: Qt.AlignRight
-                        text: qsTr("(Unchecked)")
-                    }
-
-                    Label {
-                        Layout.alignment: Qt.AlignRight
-                        text: qsTr("Tone-mapping Metadata:")
-                    }
-
-                    C.ComboBox {
-                        Layout.preferredWidth: 400
-                        firstInFocusChain: true
-                        model: [qsTr("Any"), qsTr("None"), qsTr("HDR10"), qsTr("HDR10 Plus"), qsTr("Cie_y")]
-                        currentIndex: Chiaki.settings.placeboToneMappingMetadata
-                        onActivated: index => Chiaki.settings.placeboToneMappingMetadata = index
-                    }
-
-                    Label {
-                        Layout.alignment: Qt.AlignRight
-                        text: qsTr("(Any)")
-                    }
-
-                    Label {
-                        Layout.alignment: Qt.AlignRight
-                        text: qsTr("Tone LUT Size:")
-                    }
-
-                    C.Slider {
-                        Layout.preferredWidth: 250
-                        from: 0
-                        to: 4096
-                        stepSize: 1
-                        value: Chiaki.settings.placeboToneMappingToneLutSize
-                        onMoved: Chiaki.settings.placeboToneMappingToneLutSize = value
-
-                        Label {
-                            anchors {
-                                left: parent.right
-                                verticalCenter: parent.verticalCenter
-                                leftMargin: 10
-                            }
-                            text: qsTr("%1").arg(parent.value)
+                        C.CheckBox {
+                            checked: Chiaki.settings.placeboToneMappingInverseToneMappingEnabled
+                            onToggled: Chiaki.settings.placeboToneMappingInverseToneMappingEnabled = checked
                         }
                     }
 
-                    Label {
-                        Layout.alignment: Qt.AlignRight
-                        text: qsTr("(256)")
-                    }
+                    C.SettingRow {
+                        title: qsTr("Tone-mapping metadata")
+                        description: qsTr("Which HDR metadata to trust for the source's brightness. Any picks the best available.")
+                        modified: Chiaki.settings.placeboToneMappingMetadata != 0
+                        defaultText: qsTr("Any")
+                        onReset: Chiaki.settings.placeboToneMappingMetadata = 0
 
-                    Label {
-                        Layout.alignment: Qt.AlignRight
-                        text: qsTr("Contrast Recovery:")
-                    }
-
-                    C.Slider {
-                        Layout.preferredWidth: 250
-                        from: 0.00
-                        to: 2.00
-                        stepSize: 0.01
-                        value: Chiaki.settings.placeboToneMappingContrastRecovery
-                        onMoved: Chiaki.settings.placeboToneMappingContrastRecovery = value
-
-                        Label {
-                            anchors {
-                                left: parent.right
-                                verticalCenter: parent.verticalCenter
-                                leftMargin: 10
-                            }
-                            text: qsTr(parent.value.toFixed(2))
+                        C.ComboBox {
+                            Layout.preferredWidth: 260
+                            firstInFocusChain: true
+                            model: [qsTr("Any"), qsTr("None"), qsTr("HDR10"), qsTr("HDR10 Plus"), qsTr("Cie_y")]
+                            currentIndex: Chiaki.settings.placeboToneMappingMetadata
+                            onActivated: index => Chiaki.settings.placeboToneMappingMetadata = index
                         }
                     }
+                }
 
-                    Label {
-                        Layout.alignment: Qt.AlignRight
-                        text: qsTr("(0.30)")
-                    }
+                C.Section {
+                    title: qsTr("Quality")
 
-                    Label {
-                        Layout.alignment: Qt.AlignRight
-                        text: qsTr("Contrast Smoothness:")
-                    }
+                    C.SettingRow {
+                        title: qsTr("Tone LUT size")
+                        description: qsTr("Precision of the tone curve lookup table. Higher is smoother but uses more GPU.")
+                        modified: Chiaki.settings.placeboToneMappingToneLutSize != 256
+                        defaultText: qsTr("256")
+                        onReset: Chiaki.settings.placeboToneMappingToneLutSize = 256
 
-                    C.Slider {
-                        Layout.preferredWidth: 250
-                        from: 1.0
-                        to: 32.0
-                        stepSize: 0.1
-                        value: Chiaki.settings.placeboToneMappingContrastSmoothness
-                        onMoved: Chiaki.settings.placeboToneMappingContrastSmoothness = value
-
-                        Label {
-                            anchors {
-                                left: parent.right
-                                verticalCenter: parent.verticalCenter
-                                leftMargin: 10
-                            }
-                            text: qsTr(parent.value.toFixed(1))
+                        C.Slider {
+                            id: toneLutSizeSlider
+                            Layout.preferredWidth: 280
+                            from: 0
+                            to: 4096
+                            stepSize: 1
+                            value: Chiaki.settings.placeboToneMappingToneLutSize
+                            onMoved: Chiaki.settings.placeboToneMappingToneLutSize = value
                         }
+                        ValueLabel { text: Math.round(toneLutSizeSlider.value) }
                     }
 
-                    Label {
-                        Layout.alignment: Qt.AlignRight
-                        text: qsTr("(3.5)")
+                    C.SettingRow {
+                        title: qsTr("Contrast recovery")
+                        description: qsTr("Restores fine detail lost when bright highlights are compressed. 0 turns it off.")
+                        modified: dialog.differs(Chiaki.settings.placeboToneMappingContrastRecovery, 0)
+                        defaultText: qsTr("0.00")
+                        onReset: Chiaki.settings.placeboToneMappingContrastRecovery = 0
+
+                        C.Slider {
+                            id: contrastRecoverySlider
+                            Layout.preferredWidth: 280
+                            from: 0.00
+                            to: 2.00
+                            stepSize: 0.01
+                            value: Chiaki.settings.placeboToneMappingContrastRecovery
+                            onMoved: Chiaki.settings.placeboToneMappingContrastRecovery = value
+                        }
+                        ValueLabel { text: contrastRecoverySlider.value.toFixed(2) }
+                    }
+
+                    C.SettingRow {
+                        title: qsTr("Contrast smoothness")
+                        description: qsTr("How soft the recovered detail looks. Lower is sharper.")
+                        modified: dialog.differs(Chiaki.settings.placeboToneMappingContrastSmoothness, 3.5)
+                        defaultText: qsTr("3.5")
+                        onReset: Chiaki.settings.placeboToneMappingContrastSmoothness = 3.5
+
+                        C.Slider {
+                            id: contrastSmoothnessSlider
+                            Layout.preferredWidth: 280
+                            from: 1.0
+                            to: 32.0
+                            stepSize: 0.1
+                            value: Chiaki.settings.placeboToneMappingContrastSmoothness
+                            onMoved: Chiaki.settings.placeboToneMappingContrastSmoothness = value
+                        }
+                        ValueLabel { text: contrastSmoothnessSlider.value.toFixed(1) }
                     }
                 }
             }

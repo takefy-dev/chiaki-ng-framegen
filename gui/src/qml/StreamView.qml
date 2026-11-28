@@ -29,6 +29,146 @@ Item {
     property int separateDialogY: 0
     property bool sessionStopDialogActive: false
     property bool sessionPinDialogActive: false
+    // Same threshold the "Unstable connection" indicator uses (Settings › packet loss notification).
+    readonly property bool packetLossHigh: Chiaki.session ? Chiaki.session.averagePacketLoss > (Chiaki.settings.wifiDroppedNotif * 0.01) : false
+
+    // Same colour at a lower opacity, so panels over the video stay translucent.
+    function tint(color, alpha) {
+        return Qt.rgba(color.r, color.g, color.b, alpha);
+    }
+
+    // Compact toggle/action button for the stream menu. Focus (gamepad or keyboard) draws an
+    // accent ring; a checked toggle gets the soft accent fill. Key handling stays the plain
+    // ToolButton's, so every Keys/KeyNavigation handler below behaves as before.
+    component MenuButton: ToolButton {
+        id: menuButton
+        property string iconName
+        readonly property color labelColor: !enabled ? C.Theme.textTertiary : checked ? C.Theme.accentHover : C.Theme.text
+        implicitHeight: 40
+        leftPadding: C.Theme.space2
+        rightPadding: C.Theme.space2
+        topPadding: 0
+        bottomPadding: 0
+        font.pixelSize: C.Theme.fontSmall
+        font.weight: Font.Medium
+        Layout.alignment: Qt.AlignVCenter
+
+        contentItem: RowLayout {
+            spacing: C.Theme.space2
+            C.Icon {
+                Layout.alignment: Qt.AlignVCenter
+                visible: menuButton.iconName !== ""
+                name: menuButton.iconName
+                size: 18
+                color: menuButton.labelColor
+            }
+            Label {
+                Layout.alignment: Qt.AlignVCenter
+                visible: text !== ""
+                text: menuButton.text
+                font: menuButton.font
+                color: menuButton.labelColor
+            }
+        }
+
+        background: Rectangle {
+            implicitWidth: 40
+            implicitHeight: 40
+            radius: C.Theme.radius
+            color: {
+                if (menuButton.checked)
+                    return C.Theme.accentSoft;
+                if (menuButton.down)
+                    return C.Theme.overlay;
+                if (menuButton.hovered || menuButton.activeFocus)
+                    return C.Theme.raised;
+                return "transparent";
+            }
+            border.width: menuButton.activeFocus ? 2 : 0
+            border.color: C.Theme.accent
+            Behavior on color { ColorAnimation { duration: C.Theme.animFast } }
+        }
+    }
+
+    // Hairline between groups of menu controls.
+    component MenuDivider: Rectangle {
+        Layout.alignment: Qt.AlignVCenter
+        Layout.leftMargin: C.Theme.space1
+        Layout.rightMargin: C.Theme.space1
+        implicitWidth: 1
+        implicitHeight: 32
+        color: C.Theme.border
+    }
+
+    // Value + caption shown next to a vertical slider ("75%" over "Volume").
+    component SliderReadout: ColumnLayout {
+        property alias value: readoutValue.text
+        property alias caption: readoutCaption.text
+        Layout.alignment: Qt.AlignVCenter
+        spacing: 0
+        Label {
+            id: readoutValue
+            font.pixelSize: C.Theme.fontSmall
+            font.weight: Font.Medium
+            font.features: { "tnum": 1 }
+            color: C.Theme.text
+        }
+        Label {
+            id: readoutCaption
+            font.pixelSize: C.Theme.fontCaption
+            color: C.Theme.textTertiary
+        }
+    }
+
+    // Accent ring drawn inside a slider while it has focus.
+    component FocusRing: Rectangle {
+        anchors.fill: parent
+        radius: C.Theme.radius
+        color: "transparent"
+        border.width: 2
+        border.color: C.Theme.accent
+    }
+
+    // Large dialog button for the couch: the focused button takes the solid accent fill, the
+    // others a raised fill, so the current choice is obvious from across the room. A plain
+    // Button (not C.Button) so Return/Escape/KeyNavigation handling stays exactly the same.
+    component DialogButton: Button {
+        id: dialogButton
+        implicitHeight: 56
+        leftPadding: C.Theme.space5
+        rightPadding: C.Theme.space5
+        font.pixelSize: C.Theme.fontBody
+        font.weight: Font.Medium
+        font.capitalization: Font.MixedCase
+        contentItem: Label {
+            text: dialogButton.text
+            font: dialogButton.font
+            color: dialogButton.activeFocus ? C.Theme.textOnAccent : dialogButton.enabled ? C.Theme.text : C.Theme.textTertiary
+            horizontalAlignment: Text.AlignHCenter
+            verticalAlignment: Text.AlignVCenter
+            elide: Text.ElideRight
+        }
+        background: Rectangle {
+            implicitWidth: 120
+            implicitHeight: 56
+            radius: C.Theme.radius
+            color: dialogButton.activeFocus ? (dialogButton.hovered ? C.Theme.accentHover : C.Theme.accent)
+                 : dialogButton.down ? C.Theme.hover
+                 : dialogButton.hovered ? C.Theme.overlay
+                 : C.Theme.raised
+            border.width: dialogButton.activeFocus ? 0 : 1
+            border.color: C.Theme.border
+            Behavior on color { ColorAnimation { duration: C.Theme.animFast } }
+        }
+    }
+
+    // Translucent dark card used for everything that floats over the video.
+    component OverlayPanel: Rectangle {
+        radius: C.Theme.radiusLarge
+        color: view.tint(C.Theme.surface, 0.9)
+        border.width: 1
+        border.color: C.Theme.border
+    }
 
     function grabInput(item) {
         Chiaki.window.grabInput();
@@ -144,35 +284,45 @@ Item {
     Rectangle {
         id: loadingView
         anchors.fill: parent
-        color: "black"
+        color: C.Theme.canvas
         opacity: sessionError || sessionLoading || (Chiaki.settings.audioVideoDisabled & 0x02) ? 1.0 : 0.0
         visible: opacity
 
         Behavior on opacity { NumberAnimation { duration: 250 } }
 
-        Item {
-            anchors {
-                top: parent.verticalCenter
-                left: parent.left
-                right: parent.right
-                bottom: parent.bottom
-            }
+        ColumnLayout {
+            anchors.centerIn: parent
+            width: Math.min(parent.width - 2 * C.Theme.space6, 720)
+            spacing: C.Theme.space3
 
+            // Connecting / starting the stream
             BusyIndicator {
                 id: spinner
-                anchors.centerIn: parent
-                width: 70
-                height: width
+                Layout.alignment: Qt.AlignHCenter
+                Layout.preferredWidth: 56
+                Layout.preferredHeight: 56
+                Layout.bottomMargin: C.Theme.space3
                 visible: sessionLoading
                 running: sessionLoading
             }
 
             Label {
-                anchors {
-                    top: spinner.bottom
-                    horizontalCenter: spinner.horizontalCenter
-                    topMargin: 30
-                }
+                Layout.fillWidth: true
+                horizontalAlignment: Text.AlignHCenter
+                text: Chiaki.session && Chiaki.session.connected ? qsTr("Starting stream") : qsTr("Connecting")
+                font.pixelSize: C.Theme.fontTitle
+                font.weight: Font.Medium
+                color: C.Theme.text
+                visible: sessionLoading
+            }
+
+            Label {
+                Layout.fillWidth: true
+                horizontalAlignment: Text.AlignHCenter
+                wrapMode: Text.WordWrap
+                lineHeight: 1.3
+                font.pixelSize: C.Theme.fontSmall
+                color: C.Theme.textSecondary
                 text: {
                     if(Chiaki.settings.dpadTouchEnabled)
                     {
@@ -192,37 +342,59 @@ Item {
                 visible: sessionLoading
             }
 
+            // Video (or audio and video) turned off in settings
+            C.Icon {
+                Layout.alignment: Qt.AlignHCenter
+                Layout.bottomMargin: C.Theme.space2
+                name: "monitor"
+                size: 40
+                strokeWidth: 1.5
+                color: C.Theme.textTertiary
+                visible: audioVideoDisabledTitleLabel.visible
+            }
+
             Label {
                 id: audioVideoDisabledTitleLabel
-                anchors {
-                    bottom: spinner.top
-                    horizontalCenter: spinner.horizontalCenter
-                }
-                text: (Chiaki.settings.audioVideoDisabled & 0x01) ? qsTr("Audio and Video Disabled") : qsTr("Video Disabled")
-                font.pixelSize: 24
+                Layout.fillWidth: true
+                horizontalAlignment: Text.AlignHCenter
+                text: (Chiaki.settings.audioVideoDisabled & 0x01) ? qsTr("Audio and video are off") : qsTr("Video is off")
+                font.pixelSize: C.Theme.fontHeading
+                font.weight: Font.Medium
+                color: C.Theme.text
                 visible: !sessionLoading && !sessionError && (Chiaki.settings.audioVideoDisabled & 0x02)
             }
 
             Label {
                 id: audioVideoDisabledTextLabel
-                anchors {
-                    top: audioVideoDisabledTitleLabel.bottom
-                    horizontalCenter: audioVideoDisabledTitleLabel.horizontalCenter
-                    topMargin: 10
-                }
+                Layout.fillWidth: true
                 horizontalAlignment: Text.AlignHCenter
-                font.pixelSize: 20
-                text: (Chiaki.settings.audioVideoDisabled & 0x01) ? qsTr("You have disabled audio and video in your settings.\nTo re-enable change Audio/Video to Audio and Video Enabled in the General tab of the settings.") : qsTr("You have disabled video in your settings.\nTo re-enable change Audio/Video to Audio and Video Enabled in the General tab of the settings.")
+                wrapMode: Text.WordWrap
+                lineHeight: 1.3
+                font.pixelSize: C.Theme.fontBody
+                color: C.Theme.textSecondary
+                text: (Chiaki.settings.audioVideoDisabled & 0x01) ? qsTr("You turned off audio and video in settings. To turn them back on, set Audio/Video to Audio and Video Enabled in Settings › General.") : qsTr("You turned off video in settings. To turn it back on, set Audio/Video to Audio and Video Enabled in Settings › General.")
                 visible: !sessionLoading && !sessionError && (Chiaki.settings.audioVideoDisabled & 0x02)
+            }
+
+            // Session error
+            C.Icon {
+                Layout.alignment: Qt.AlignHCenter
+                Layout.bottomMargin: C.Theme.space2
+                name: "alert"
+                size: 40
+                strokeWidth: 1.5
+                color: C.Theme.danger
+                visible: errorTitleLabel.visible
             }
 
             Label {
                 id: errorTitleLabel
-                anchors {
-                    bottom: spinner.top
-                    horizontalCenter: spinner.horizontalCenter
-                }
-                font.pixelSize: 24
+                Layout.fillWidth: true
+                horizontalAlignment: Text.AlignHCenter
+                wrapMode: Text.WordWrap
+                font.pixelSize: C.Theme.fontHeading
+                font.weight: Font.Medium
+                color: C.Theme.text
                 visible: text
                 onVisibleChanged: if (visible) view.grabInput(errorTitleLabel)
                 Keys.onReturnPressed: root.showMainView()
@@ -231,24 +403,31 @@ Item {
 
             Label {
                 id: errorTextLabel
-                anchors {
-                    top: errorTitleLabel.bottom
-                    horizontalCenter: errorTitleLabel.horizontalCenter
-                    topMargin: 10
-                }
+                Layout.fillWidth: true
                 horizontalAlignment: Text.AlignHCenter
-                font.pixelSize: 20
+                wrapMode: Text.WordWrap
+                lineHeight: 1.3
+                font.pixelSize: C.Theme.fontBody
+                color: C.Theme.textSecondary
                 visible: text
             }
         }
     }
 
+    OverlayPanel {
+        anchors.fill: cantDisplayMessage
+        anchors.margins: -C.Theme.space6
+        opacity: cantDisplayMessage.opacity
+        visible: cantDisplayMessage.visible
+    }
+
     ColumnLayout {
         id: cantDisplayMessage
         anchors.centerIn: parent
+        width: Math.min(parent.width - 2 * C.Theme.space6, 560)
         opacity: Chiaki.window.hasVideo && Chiaki.session && Chiaki.session.cantDisplay ? 1.0 : 0.0
         visible: opacity
-        spacing: 30
+        spacing: C.Theme.space4
 
         Behavior on opacity { NumberAnimation { duration: 250 } }
 
@@ -261,18 +440,28 @@ Item {
             }
         }
 
+        C.Icon {
+            Layout.alignment: Qt.AlignHCenter
+            name: "monitor"
+            size: 32
+            strokeWidth: 1.5
+            color: C.Theme.textSecondary
+        }
+
         Label {
-            Layout.alignment: Qt.AlignCenter
+            Layout.fillWidth: true
+            horizontalAlignment: Text.AlignHCenter
+            wrapMode: Text.WordWrap
+            font.pixelSize: C.Theme.fontBody
+            color: C.Theme.text
             text: qsTr("The screen contains content that can't be displayed using Remote Play.")
         }
 
-        Button {
+        DialogButton {
             id: goToHomeButton
             Layout.alignment: Qt.AlignCenter
-            Layout.preferredHeight: 60
+            Layout.topMargin: C.Theme.space2
             text: qsTr("Go to Home Screen")
-            Material.background: activeFocus ? parent.Material.accent : undefined
-            Material.roundedScale: Material.SmallScale
             onClicked: Chiaki.sessionGoHome()
             Keys.onReturnPressed: clicked()
             Keys.onEscapePressed: clicked()
@@ -283,16 +472,40 @@ Item {
         anchors {
             right: parent.right
             top: parent.top
-            margins: 40
+            margins: C.Theme.space6
         }
-        icon.source: "qrc:/icons/discover-off-24px.svg"
-        icon.width: 50
-        icon.height: 50
-        padding: 20
+        leftPadding: C.Theme.space4
+        rightPadding: C.Theme.space4
+        topPadding: C.Theme.space2
+        bottomPadding: C.Theme.space2
         checked: true
-        opacity: networkIndicatorTimer.running ? 0.7 : 0.0
+        opacity: networkIndicatorTimer.running ? 1.0 : 0.0
         visible: opacity
-        Material.background: Material.accent
+
+        contentItem: RowLayout {
+            spacing: C.Theme.space2
+            C.Icon {
+                Layout.alignment: Qt.AlignVCenter
+                name: "wifi-off"
+                size: 20
+                color: C.Theme.warning
+            }
+            Label {
+                Layout.alignment: Qt.AlignVCenter
+                text: qsTr("Unstable connection")
+                font.pixelSize: C.Theme.fontSmall
+                font.weight: Font.Medium
+                color: C.Theme.text
+            }
+        }
+
+        background: Rectangle {
+            implicitHeight: 40
+            radius: height / 2
+            color: view.tint(C.Theme.surface, 0.9)
+            border.width: 1
+            border.color: C.Theme.border
+        }
 
         Behavior on opacity { NumberAnimation { duration: 400 } }
 
@@ -308,141 +521,133 @@ Item {
         Item {
             id: streamStatsContentRoot
             anchors.fill: parent
-            ColumnLayout {
+
+            Rectangle {
                 anchors {
                     right: parent.right
                     verticalCenter: parent.verticalCenter
-                    rightMargin: 5
+                    rightMargin: C.Theme.space4
                 }
+                width: statsGrid.implicitWidth + 2 * C.Theme.space4
+                height: statsGrid.implicitHeight + 2 * C.Theme.space3
+                radius: C.Theme.radiusLarge
+                color: view.tint(C.Theme.surface, 0.88)
+                border.width: 1
+                border.color: C.Theme.border
+                opacity: Chiaki.session ? 1 : 0
+                visible: opacity > 0
 
-                Label {
-                    Layout.alignment: Qt.AlignRight
-                    text: "Mbps"
-                    font.pixelSize: 18
-                    visible: Chiaki.session ? true : false
+                Behavior on opacity { NumberAnimation { duration: 250 } }
+
+                GridLayout {
+                    id: statsGrid
+                    anchors.centerIn: parent
+                    columns: 2
+                    columnSpacing: C.Theme.space5
+                    rowSpacing: C.Theme.space1
 
                     Label {
-                        anchors {
-                            right: parent.left
-                            baseline: parent.baseline
-                            rightMargin: 5
-                        }
-                        text: parent.visible ? Chiaki.session.measuredBitrate.toFixed(1) : ""
-                        color: Material.accent
-                        font.bold: true
-                        font.pixelSize: 28
+                        text: qsTr("Bitrate")
+                        font.pixelSize: C.Theme.fontCaption
+                        color: C.Theme.textSecondary
+                        visible: Chiaki.session ? true : false
                     }
-                }
-
-                Label {
-                    Layout.alignment: Qt.AlignRight
-                    text: qsTr("queue depth avg")
-                    font.pixelSize: 15
-                    opacity: Chiaki.session ? 1 : 0
-                    visible: opacity > 0
-
-                    Behavior on opacity { NumberAnimation { duration: 250 } }
+                    Label {
+                        Layout.alignment: Qt.AlignRight
+                        horizontalAlignment: Text.AlignRight
+                        text: visible ? qsTr("%1 Mbps").arg(Chiaki.session.measuredBitrate.toFixed(1)) : ""
+                        font.pixelSize: C.Theme.fontSmall
+                        font.weight: Font.Medium
+                        font.features: { "tnum": 1 }
+                        color: C.Theme.text
+                        visible: Chiaki.session ? true : false
+                    }
 
                     Label {
-                        anchors {
-                            right: parent.left
-                            baseline: parent.baseline
-                            rightMargin: 5
-                        }
-                        text: parent.visible ? Chiaki.window.queueDepthAverage.toFixed(1) : ""
-                        font.bold: true
-                        color: "#90caf9"
-                        font.pixelSize: 18
+                        text: qsTr("Queue depth (avg)")
+                        font.pixelSize: C.Theme.fontCaption
+                        color: C.Theme.textSecondary
+                        visible: Chiaki.session ? true : false
                     }
-                }
-
-                Label {
-                    Layout.alignment: Qt.AlignRight
-                    text: qsTr("pending frame age")
-                    font.pixelSize: 15
-                    opacity: Chiaki.session ? 1 : 0
-                    visible: opacity > 0
-
-                    Behavior on opacity { NumberAnimation { duration: 250 } }
+                    Label {
+                        Layout.alignment: Qt.AlignRight
+                        horizontalAlignment: Text.AlignRight
+                        text: visible ? Chiaki.window.queueDepthAverage.toFixed(1) : ""
+                        font.pixelSize: C.Theme.fontSmall
+                        font.weight: Font.Medium
+                        font.features: { "tnum": 1 }
+                        color: C.Theme.text
+                        visible: Chiaki.session ? true : false
+                    }
 
                     Label {
-                        anchors {
-                            right: parent.left
-                            baseline: parent.baseline
-                            rightMargin: 5
-                        }
-                        text: parent.visible ? qsTr("%1 ms").arg((Chiaki.window.pendingFrameAge * 1000.0).toFixed(0)) : ""
-                        font.bold: true
-                        color: "#90caf9"
-                        font.pixelSize: 18
+                        text: qsTr("Pending frame age")
+                        font.pixelSize: C.Theme.fontCaption
+                        color: C.Theme.textSecondary
+                        visible: Chiaki.session ? true : false
                     }
-                }
-
-                Label {
-                    Layout.alignment: Qt.AlignRight
-                    id: statsPacketLossLabel
-                    text: qsTr("packet loss")
-                    font.pixelSize: 15
-                    opacity: Chiaki.session ? 1 : 0
-                    visible: opacity > 0
-
-                    Behavior on opacity { NumberAnimation { duration: 250 } }
+                    Label {
+                        Layout.alignment: Qt.AlignRight
+                        horizontalAlignment: Text.AlignRight
+                        text: visible ? qsTr("%1 ms").arg((Chiaki.window.pendingFrameAge * 1000.0).toFixed(0)) : ""
+                        font.pixelSize: C.Theme.fontSmall
+                        font.weight: Font.Medium
+                        font.features: { "tnum": 1 }
+                        color: C.Theme.text
+                        visible: Chiaki.session ? true : false
+                    }
 
                     Label {
-                        anchors {
-                            right: parent.left
-                            baseline: parent.baseline
-                            rightMargin: 5
-                        }
-                        text: parent.visible ? "%1<font size=\"1\">%</font>".arg((((Chiaki.session && isFinite(Chiaki.session.averagePacketLoss)) ? Chiaki.session.averagePacketLoss : 0) * 100).toFixed(1)) : ""
-                        font.bold: true
-                        color: "#ef9a9a"
-                        font.pixelSize: 18
+                        id: statsPacketLossLabel
+                        text: qsTr("Packet loss")
+                        font.pixelSize: C.Theme.fontCaption
+                        color: C.Theme.textSecondary
+                        visible: Chiaki.session ? true : false
                     }
-                }
+                    Label {
+                        Layout.alignment: Qt.AlignRight
+                        horizontalAlignment: Text.AlignRight
+                        text: visible ? "%1%".arg((((Chiaki.session && isFinite(Chiaki.session.averagePacketLoss)) ? Chiaki.session.averagePacketLoss : 0) * 100).toFixed(1)) : ""
+                        font.pixelSize: C.Theme.fontSmall
+                        font.weight: Font.Medium
+                        font.features: { "tnum": 1 }
+                        color: view.packetLossHigh ? C.Theme.warning : C.Theme.text
+                        visible: Chiaki.session ? true : false
+                    }
 
-                Label {
-                    Layout.alignment: Qt.AlignRight
-                    text: qsTr("dropped frames")
-                    font.pixelSize: 15
-                    opacity: Chiaki.session ? 1 : 0
-                    visible: opacity > 0
-
-                    Behavior on opacity { NumberAnimation { duration: 250 } }
-
+                    Label {
+                        text: qsTr("Dropped frames")
+                        font.pixelSize: C.Theme.fontCaption
+                        color: C.Theme.textSecondary
+                        visible: Chiaki.session ? true : false
+                    }
                     Label {
                         id: statsDroppedFramesLabel
-                        anchors {
-                            right: parent.left
-                            baseline: parent.baseline
-                            rightMargin: 5
-                        }
-                        text: parent.visible ? Chiaki.window.droppedFrames : ""
-                        color: "#ef9a9a"
-                        font.bold: true
-                        font.pixelSize: 18
+                        Layout.alignment: Qt.AlignRight
+                        horizontalAlignment: Text.AlignRight
+                        text: visible ? Chiaki.window.droppedFrames : ""
+                        font.pixelSize: C.Theme.fontSmall
+                        font.weight: Font.Medium
+                        font.features: { "tnum": 1 }
+                        color: C.Theme.text
+                        visible: Chiaki.session ? true : false
                     }
-                }
-
-                Label {
-                    Layout.alignment: Qt.AlignRight
-                    text: qsTr("lost frames")
-                    font.pixelSize: 15
-                    opacity: Chiaki.session ? 1 : 0
-                    visible: opacity > 0
-
-                    Behavior on opacity { NumberAnimation { duration: 250 } }
 
                     Label {
-                        anchors {
-                            right: parent.left
-                            baseline: parent.baseline
-                            rightMargin: 5
-                        }
-                        text: parent.visible ? ((Chiaki.session && isFinite(Chiaki.session.framesLost)) ? Chiaki.session.framesLost : 0) : ""
-                        color: "#ef9a9a"
-                        font.bold: true
-                        font.pixelSize: 18
+                        text: qsTr("Lost frames")
+                        font.pixelSize: C.Theme.fontCaption
+                        color: C.Theme.textSecondary
+                        visible: Chiaki.session ? true : false
+                    }
+                    Label {
+                        Layout.alignment: Qt.AlignRight
+                        horizontalAlignment: Text.AlignRight
+                        text: visible ? ((Chiaki.session && isFinite(Chiaki.session.framesLost)) ? Chiaki.session.framesLost : 0) : ""
+                        font.pixelSize: C.Theme.fontSmall
+                        font.weight: Font.Medium
+                        font.features: { "tnum": 1 }
+                        color: C.Theme.text
+                        visible: Chiaki.session ? true : false
                     }
                 }
             }
@@ -456,389 +661,384 @@ Item {
             property Item initialFocusItem: closeButton
             anchors.fill: parent
 
-            Canvas {
+            // Soft scrim so the panel reads on bright scenes
+            Rectangle {
                 anchors.fill: parent
-                onWidthChanged: requestPaint()
-                onHeightChanged: requestPaint()
-                onPaint: {
-                    let ctx = getContext("2d");
-                    let gradient = ctx.createLinearGradient(0, 0, 0, height);
-                    gradient.addColorStop(0.0, Qt.rgba(0.0, 0.0, 0.0, 0.0));
-                    gradient.addColorStop(0.7, Qt.rgba(0.5, 0.5, 0.5, 0.7));
-                    gradient.addColorStop(1.0, Qt.rgba(0.5, 0.5, 0.5, 0.9));
-                    ctx.fillStyle = gradient;
-                    ctx.fillRect(0, 0, width, height);
+                gradient: Gradient {
+                    GradientStop { position: 0.0; color: view.tint(C.Theme.canvas, 0.0) }
+                    GradientStop { position: 1.0; color: view.tint(C.Theme.canvas, 0.6) }
                 }
             }
 
-            RowLayout {
+            OverlayPanel {
                 anchors {
-                    left: parent.left
-                    bottom: parent.bottom
-                    leftMargin: 30
-                    bottomMargin: 40
-                }
-                spacing: 0
-
-                ToolButton {
-                    id: closeButton
-                    Layout.rightMargin: 20
-                    text: "×"
-                    padding: 10
-                    font.pixelSize: 50
-                    down: activeFocus
-                    onClicked: {
-                        if (Chiaki.session)
-                            Chiaki.window.close();
-                        else
-                            root.showMainView();
-                    }
-                    KeyNavigation.right: volumeSlider
-                    Keys.onReturnPressed: clicked()
-                    Keys.onEscapePressed: menuController.close()
+                    fill: parent
+                    leftMargin: C.Theme.space3
+                    rightMargin: C.Theme.space3
+                    bottomMargin: C.Theme.space3
+                    topMargin: C.Theme.space4
                 }
 
-            ToolSeparator {
-                Layout.leftMargin: -10
-                Layout.rightMargin: 10
-            }
-
-            Slider {
-                id: volumeSlider
-                Layout.rightMargin: 20
-                orientation: Qt.Vertical
-                from: 0
-                to: 128
-                Layout.preferredHeight: 100
-                padding: 10
-                stepSize: 1
-                value: Chiaki.settings.audioVolume
-                onMoved: Chiaki.settings.audioVolume = value
-                KeyNavigation.left: closeButton
-                KeyNavigation.right: muteButton
-                Keys.onEscapePressed: menuController.close()
-                Label {
+                ColumnLayout {
                     anchors {
-                        top: parent.bottom
-                        horizontalCenter: parent.horizontalCenter
-                        leftMargin: 10
+                        fill: parent
+                        leftMargin: C.Theme.space3
+                        rightMargin: C.Theme.space4
+                        topMargin: C.Theme.space3
+                        bottomMargin: C.Theme.space3
                     }
-                    text: {
-                        ((parent.value / 128.0) * 100).toFixed(0) + qsTr("% Volume")
-                    }
-                }
-            }
+                    spacing: C.Theme.space2
 
-            ToolSeparator {
-                Layout.leftMargin: -10
-                Layout.rightMargin: -10
-            }
+                    // Connection status and live numbers
+                    RowLayout {
+                        Layout.fillWidth: true
+                        Layout.leftMargin: C.Theme.space2
+                        spacing: C.Theme.space2
 
-            ToolButton {
-                id: muteButton
-                Layout.rightMargin: 20
-                text: qsTr("Mic")
-                padding: 10
-                checkable: true
-                enabled: Chiaki.session && Chiaki.session.connected
-                checked: Chiaki.session && !Chiaki.session.muted
-                onToggled: Chiaki.session.muted = !Chiaki.session.muted
-                KeyNavigation.left: volumeSlider
-                KeyNavigation.right: zoomButton
-                Keys.onReturnPressed: toggled()
-                Keys.onEscapePressed: menuController.close()
-            }
-
-            ToolButton {
-                id: zoomButton
-                text: qsTr("Zoom")
-                padding: 10
-                checkable: true
-                checked: Chiaki.window.videoMode == ChiakiWindow.VideoMode.Zoom
-                onToggled: Chiaki.window.videoMode = Chiaki.window.videoMode == ChiakiWindow.VideoMode.Zoom ? ChiakiWindow.VideoMode.Normal : ChiakiWindow.VideoMode.Zoom
-                KeyNavigation.left: muteButton
-                KeyNavigation.right: {
-                    if(Chiaki.window.videoMode == ChiakiWindow.VideoMode.Zoom)
-                        zoomFactor
-                    else
-                        stretchButton
-                }
-                Keys.onReturnPressed: toggled()
-                Keys.onEscapePressed: menuController.close()
-            }
-
-            Slider {
-                id: zoomFactor
-                orientation: Qt.Vertical
-                from: -1
-                to: 4
-                Layout.preferredHeight: 100
-                stepSize: 0.01
-                visible: Chiaki.window.videoMode == ChiakiWindow.VideoMode.Zoom
-                value: Chiaki.window.ZoomFactor
-                onMoved: {
-                    Chiaki.window.ZoomFactor = value
-                    Chiaki.settings.sZoomFactor = value
-                }
-                Label {
-                    anchors {
-                        top: parent.bottom
-                        horizontalCenter: parent.horizontalCenter
-                        leftMargin: 10
-                    }
-                    text: {
-                        if(parent.value === -1)
-                            qsTr("No Black Bars")
-                        else if(parent.value >= 0)
-                            qsTr((parent.value + 1).toFixed(2)) + qsTr(" x")
-                        else
-                            qsTr(parent.value.toFixed(2)) + qsTr(" x")
-                    }
-
-                }
-            }
-
-            ToolSeparator {
-                Layout.leftMargin: -10
-                Layout.rightMargin: -10
-            }
-
-            ToolButton {
-                id: stretchButton
-                Layout.rightMargin: 50
-                text: qsTr("Stretch")
-                padding: 10
-                checkable: true
-                checked: Chiaki.window.videoMode == ChiakiWindow.VideoMode.Stretch
-                onToggled: Chiaki.window.videoMode = Chiaki.window.videoMode == ChiakiWindow.VideoMode.Stretch ? ChiakiWindow.VideoMode.Normal : ChiakiWindow.VideoMode.Stretch
-                KeyNavigation.left: {
-                    if(Chiaki.window.videoMode == ChiakiWindow.VideoMode.Zoom)
-                        zoomFactor
-                    else
-                        zoomButton
-                }
-                KeyNavigation.right: defaultButton
-                Keys.onReturnPressed: toggled()
-                Keys.onEscapePressed: menuController.close()
-            }
-
-            ToolButton {
-                id: defaultButton
-                text: qsTr("Default")
-                padding: 10
-                checkable: true
-                checked: Chiaki.window.videoPreset == ChiakiWindow.VideoPreset.Default
-                onToggled: {
-                    Chiaki.window.videoPreset = ChiakiWindow.VideoPreset.Default
-                    Chiaki.settings.videoPreset = ChiakiWindow.VideoPreset.Default
-                }
-                KeyNavigation.left: stretchButton
-                KeyNavigation.right: highQualityButton
-                Keys.onReturnPressed: toggled()
-                Keys.onEscapePressed: menuController.close()
-            }
-
-            ToolSeparator {
-                Layout.leftMargin: -10
-                Layout.rightMargin: -10
-            }
-
-            ToolButton {
-                id: highQualityButton
-                text: qsTr("High Quality")
-                padding: 10
-                checkable: true
-                checked: Chiaki.window.videoPreset == ChiakiWindow.VideoPreset.HighQuality
-                onToggled: {
-                    Chiaki.window.videoPreset = ChiakiWindow.VideoPreset.HighQuality
-                    Chiaki.settings.videoPreset = ChiakiWindow.VideoPreset.HighQuality
-                }
-                KeyNavigation.left: defaultButton
-                KeyNavigation.right: highQualitySpatialButton
-                Keys.onReturnPressed: toggled()
-                Keys.onEscapePressed: menuController.close()
-            }
-
-            ToolButton {
-                id: highQualitySpatialButton
-                text: qsTr("HQ + Spatial")
-                padding: 10
-                checkable: true
-                checked: Chiaki.window.videoPreset == ChiakiWindow.VideoPreset.HighQualitySpatial
-                onToggled: {
-                    Chiaki.window.videoPreset = ChiakiWindow.VideoPreset.HighQualitySpatial
-                    Chiaki.settings.videoPreset = ChiakiWindow.VideoPreset.HighQualitySpatial
-                }
-                KeyNavigation.left: highQualityButton
-                KeyNavigation.right: highQualityAdvancedSpatialButton
-                Keys.onReturnPressed: toggled()
-                Keys.onEscapePressed: menuController.close()
-            }
-
-            ToolButton {
-                id: highQualityAdvancedSpatialButton
-                text: qsTr("HQ + Adv Spatial")
-                padding: 10
-                checkable: true
-                checked: Chiaki.window.videoPreset == ChiakiWindow.VideoPreset.HighQualityAdvancedSpatial
-                onToggled: {
-                    Chiaki.window.videoPreset = ChiakiWindow.VideoPreset.HighQualityAdvancedSpatial
-                    Chiaki.settings.videoPreset = ChiakiWindow.VideoPreset.HighQualityAdvancedSpatial
-                }
-                KeyNavigation.left: highQualitySpatialButton
-                KeyNavigation.right: customButton
-                Keys.onReturnPressed: toggled()
-                Keys.onEscapePressed: menuController.close()
-            }
-
-            ToolSeparator {
-                Layout.leftMargin: -10
-                Layout.rightMargin: -10
-            }
-
-            ToolButton {
-                id: customButton
-                text: qsTr("Custom")
-                Layout.rightMargin: 40
-                padding: 10
-                checkable: true
-                checked: Chiaki.window.videoPreset == ChiakiWindow.VideoPreset.Custom
-                onToggled: {
-                    Chiaki.window.videoPreset = ChiakiWindow.VideoPreset.Custom
-                    Chiaki.settings.videoPreset = ChiakiWindow.VideoPreset.Custom
-                }
-                KeyNavigation.left: highQualityAdvancedSpatialButton
-                KeyNavigation.right: displaySettingsButton
-                Keys.onReturnPressed: toggled()
-                Keys.onEscapePressed: menuController.close()
-            }
-
-            ToolButton {
-                id: displaySettingsButton
-                text: qsTr("Display")
-                padding: 10
-                checkable: false
-                icon.source: "qrc:/icons/settings-20px.svg";
-                onClicked: root.openDisplaySettings()
-                KeyNavigation.left: customButton
-                KeyNavigation.right: {
-                    if(Chiaki.window.videoPreset == ChiakiWindow.VideoPreset.Custom)
-                        placeboSettingsButton;
-                    else
-                        displaySettingsButton;
-                }
-                Keys.onReturnPressed: {
-                    menuController.close();
-                    clicked();
-                }
-                Keys.onEscapePressed: menuController.close()
-            }
-
-            ToolButton {
-                id: placeboSettingsButton
-                text: qsTr("Placebo")
-                icon.source: "qrc:/icons/settings-20px.svg";
-                padding: 10
-                checkable: false
-                onClicked: root.openPlaceboSettings()
-                KeyNavigation.left: displaySettingsButton
-                visible: Chiaki.window.videoPreset == ChiakiWindow.VideoPreset.Custom
-                Keys.onReturnPressed: {
-                    menuController.close();
-                    clicked();
-                }
-                Keys.onEscapePressed: menuController.close()
-            }
-            }
-
-            Label {
-                anchors {
-                    right: consoleNameLabel.right
-                    bottom: consoleNameLabel.top
-                    bottomMargin: 5
-
-                }
-                text: "Mbps"
-                font.pixelSize: 18
-                visible: Chiaki.session
-
-                Label {
-                    anchors {
-                        right: parent.left
-                        baseline: parent.baseline
-                        rightMargin: 5
-                    }
-                        text: visible && Chiaki.session ? Chiaki.session.measuredBitrate.toFixed(1) : ""
-                    color: Material.accent
-                    font.bold: true
-                    font.pixelSize: 28
-                }
-            }
-
-            Label {
-                id: consoleNameLabel
-                anchors {
-                    right: parent.right
-                    verticalCenter: parent.verticalCenter
-                    rightMargin: 30
-                }
-                text: {
-                    if (!Chiaki.session)
-                        return "";
-                    if (Chiaki.session.connected)
-                        return qsTr("Connected to <b>%1</b>").arg(Chiaki.settings.streamerMode ? "hidden" : Chiaki.session.host);
-                    return qsTr("Connecting to <b>%1</b>").arg(Chiaki.settings.streamerMode ? "hidden" : Chiaki.session.host);
-                }
-
-                RowLayout {
-                    anchors {
-                        right: parent.right
-                        top: parent.bottom
-                        topMargin: 12
-                    }
-
-                    Label {
-                        text: qsTr("packet loss")
-                        font.pixelSize: 15
-                        opacity: parent.visible && Chiaki.session ? 1.0 : 0.0
-                        visible: opacity
-
-                        Behavior on opacity { NumberAnimation { duration: 250 } }
+                        Rectangle {
+                            Layout.alignment: Qt.AlignVCenter
+                            implicitWidth: 8
+                            implicitHeight: 8
+                            radius: 4
+                            color: Chiaki.session && Chiaki.session.connected ? C.Theme.success : C.Theme.warning
+                            visible: Chiaki.session ? true : false
+                        }
 
                         Label {
-                            anchors {
-                                right: parent.left
-                                baseline: parent.baseline
-                                rightMargin: 5
+                            id: consoleNameLabel
+                            Layout.fillWidth: true
+                            elide: Text.ElideRight
+                            font.pixelSize: C.Theme.fontSmall
+                            color: C.Theme.textSecondary
+                            text: {
+                                if (!Chiaki.session)
+                                    return "";
+                                if (Chiaki.session.connected)
+                                    return qsTr("Connected to <b>%1</b>").arg(Chiaki.settings.streamerMode ? "hidden" : Chiaki.session.host);
+                                return qsTr("Connecting to <b>%1</b>").arg(Chiaki.settings.streamerMode ? "hidden" : Chiaki.session.host);
                             }
-                            text: visible ? "%1<font size=\"1\">%</font>".arg((((Chiaki.session && isFinite(Chiaki.session.averagePacketLoss)) ? Chiaki.session.averagePacketLoss : 0) * 100).toFixed(1)) : ""
-                            color: "#ef9a9a" // Material.Red
-                            font.bold: true
-                            font.pixelSize: 18
+                        }
+
+                        RowLayout {
+                            Layout.alignment: Qt.AlignVCenter
+                            spacing: C.Theme.space1
+                            visible: Chiaki.session ? true : false
+
+                            Label {
+                                text: visible && Chiaki.session ? Chiaki.session.measuredBitrate.toFixed(1) : ""
+                                font.pixelSize: C.Theme.fontSmall
+                                font.weight: Font.DemiBold
+                                font.features: { "tnum": 1 }
+                                color: C.Theme.text
+                            }
+                            Label {
+                                text: "Mbps"
+                                font.pixelSize: C.Theme.fontCaption
+                                color: C.Theme.textTertiary
+                            }
+                        }
+
+                        RowLayout {
+                            Layout.alignment: Qt.AlignVCenter
+                            Layout.leftMargin: C.Theme.space3
+                            spacing: C.Theme.space1
+                            opacity: Chiaki.session ? 1.0 : 0.0
+                            visible: opacity
+
+                            Behavior on opacity { NumberAnimation { duration: 250 } }
+
+                            Label {
+                                text: visible ? "%1%".arg((((Chiaki.session && isFinite(Chiaki.session.averagePacketLoss)) ? Chiaki.session.averagePacketLoss : 0) * 100).toFixed(1)) : ""
+                                font.pixelSize: C.Theme.fontSmall
+                                font.weight: Font.DemiBold
+                                font.features: { "tnum": 1 }
+                                        color: view.packetLossHigh ? C.Theme.warning : C.Theme.text
+                            }
+                            Label {
+                                text: qsTr("packet loss")
+                                font.pixelSize: C.Theme.fontCaption
+                                color: C.Theme.textTertiary
+                            }
+                        }
+
+                        RowLayout {
+                            Layout.alignment: Qt.AlignVCenter
+                            Layout.leftMargin: C.Theme.space3
+                            spacing: C.Theme.space1
+                            opacity: Chiaki.window.droppedFrames ? 1.0 : 0.0
+                            visible: opacity
+
+                            Behavior on opacity { NumberAnimation { duration: 250 } }
+
+                            Label {
+                                id: droppedFramesLabel
+                                text: visible ? Chiaki.window.droppedFrames : ""
+                                font.pixelSize: C.Theme.fontSmall
+                                font.weight: Font.DemiBold
+                                font.features: { "tnum": 1 }
+                                color: C.Theme.text
+                            }
+                            Label {
+                                text: qsTr("dropped frames")
+                                font.pixelSize: C.Theme.fontCaption
+                                color: C.Theme.textTertiary
+                            }
                         }
                     }
 
-                    Label {
-                        Layout.leftMargin: droppedFramesLabel.width + 6
-                        text: qsTr("dropped frames")
-                        font.pixelSize: 15
-                        opacity: parent.visible && Chiaki.window.droppedFrames ? 1.0 : 0.0
-                        visible: opacity
+                    // Controls, in the same left-to-right (focus) order as before
+                    RowLayout {
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        spacing: C.Theme.space1
 
-                        Behavior on opacity { NumberAnimation { duration: 250 } }
-
-                        Label {
-                            id: droppedFramesLabel
-                            anchors {
-                                right: parent.left
-                                baseline: parent.baseline
-                                rightMargin: 5
+                        MenuButton {
+                            id: closeButton
+                            iconName: "x"
+                            Accessible.name: qsTr("Close stream")
+                            down: activeFocus
+                            onClicked: {
+                                if (Chiaki.session)
+                                    Chiaki.window.close();
+                                else
+                                    root.showMainView();
                             }
-                            text: visible ? Chiaki.window.droppedFrames : ""
-                            color: "#ef9a9a" // Material.Red
-                            font.bold: true
-                            font.pixelSize: 18
+                            KeyNavigation.right: volumeSlider
+                            Keys.onReturnPressed: clicked()
+                            Keys.onEscapePressed: menuController.close()
                         }
+
+                        MenuDivider { }
+
+                        RowLayout {
+                            Layout.alignment: Qt.AlignVCenter
+                            spacing: C.Theme.space1
+
+                            Slider {
+                                id: volumeSlider
+                                orientation: Qt.Vertical
+                                from: 0
+                                to: 128
+                                Layout.preferredHeight: 96
+                                padding: 10
+                                stepSize: 1
+                                value: Chiaki.settings.audioVolume
+                                onMoved: Chiaki.settings.audioVolume = value
+                                KeyNavigation.left: closeButton
+                                KeyNavigation.right: muteButton
+                                Keys.onEscapePressed: menuController.close()
+                                FocusRing { visible: volumeSlider.activeFocus }
+                            }
+
+                            SliderReadout {
+                                Layout.minimumWidth: 52
+                                value: ((volumeSlider.value / 128.0) * 100).toFixed(0) + "%"
+                                caption: qsTr("Volume")
+                            }
+                        }
+
+                        MenuDivider { }
+
+                        MenuButton {
+                            id: muteButton
+                            text: qsTr("Mic")
+                            iconName: checked ? "mic" : "mic-off"
+                            checkable: true
+                            enabled: Chiaki.session && Chiaki.session.connected
+                            checked: Chiaki.session && !Chiaki.session.muted
+                            onToggled: Chiaki.session.muted = !Chiaki.session.muted
+                            KeyNavigation.left: volumeSlider
+                            KeyNavigation.right: zoomButton
+                            Keys.onReturnPressed: toggled()
+                            Keys.onEscapePressed: menuController.close()
+                        }
+
+                        MenuDivider { }
+
+                        MenuButton {
+                            id: zoomButton
+                            text: qsTr("Zoom")
+                            checkable: true
+                            checked: Chiaki.window.videoMode == ChiakiWindow.VideoMode.Zoom
+                            onToggled: Chiaki.window.videoMode = Chiaki.window.videoMode == ChiakiWindow.VideoMode.Zoom ? ChiakiWindow.VideoMode.Normal : ChiakiWindow.VideoMode.Zoom
+                            KeyNavigation.left: muteButton
+                            KeyNavigation.right: {
+                                if(Chiaki.window.videoMode == ChiakiWindow.VideoMode.Zoom)
+                                    zoomFactor
+                                else
+                                    stretchButton
+                            }
+                            Keys.onReturnPressed: toggled()
+                            Keys.onEscapePressed: menuController.close()
+                        }
+
+                        RowLayout {
+                            Layout.alignment: Qt.AlignVCenter
+                            spacing: C.Theme.space1
+                            visible: Chiaki.window.videoMode == ChiakiWindow.VideoMode.Zoom
+
+                            Slider {
+                                id: zoomFactor
+                                orientation: Qt.Vertical
+                                from: -1
+                                to: 4
+                                Layout.preferredHeight: 96
+                                stepSize: 0.01
+                                visible: Chiaki.window.videoMode == ChiakiWindow.VideoMode.Zoom
+                                value: Chiaki.window.ZoomFactor
+                                onMoved: {
+                                    Chiaki.window.ZoomFactor = value
+                                    Chiaki.settings.sZoomFactor = value
+                                }
+                                FocusRing { visible: zoomFactor.activeFocus }
+                            }
+
+                            SliderReadout {
+                                Layout.minimumWidth: 52
+                                value: {
+                                    if(zoomFactor.value === -1)
+                                        qsTr("No Black Bars")
+                                    else if(zoomFactor.value >= 0)
+                                        qsTr((zoomFactor.value + 1).toFixed(2)) + qsTr(" x")
+                                    else
+                                        qsTr(zoomFactor.value.toFixed(2)) + qsTr(" x")
+                                }
+                                caption: qsTr("Zoom")
+                            }
+                        }
+
+                        MenuButton {
+                            id: stretchButton
+                            text: qsTr("Stretch")
+                            checkable: true
+                            checked: Chiaki.window.videoMode == ChiakiWindow.VideoMode.Stretch
+                            onToggled: Chiaki.window.videoMode = Chiaki.window.videoMode == ChiakiWindow.VideoMode.Stretch ? ChiakiWindow.VideoMode.Normal : ChiakiWindow.VideoMode.Stretch
+                            KeyNavigation.left: {
+                                if(Chiaki.window.videoMode == ChiakiWindow.VideoMode.Zoom)
+                                    zoomFactor
+                                else
+                                    zoomButton
+                            }
+                            KeyNavigation.right: defaultButton
+                            Keys.onReturnPressed: toggled()
+                            Keys.onEscapePressed: menuController.close()
+                        }
+
+                        MenuDivider { }
+
+                        MenuButton {
+                            id: defaultButton
+                            text: qsTr("Default")
+                            checkable: true
+                            checked: Chiaki.window.videoPreset == ChiakiWindow.VideoPreset.Default
+                            onToggled: {
+                                Chiaki.window.videoPreset = ChiakiWindow.VideoPreset.Default
+                                Chiaki.settings.videoPreset = ChiakiWindow.VideoPreset.Default
+                            }
+                            KeyNavigation.left: stretchButton
+                            KeyNavigation.right: highQualityButton
+                            Keys.onReturnPressed: toggled()
+                            Keys.onEscapePressed: menuController.close()
+                        }
+
+                        MenuButton {
+                            id: highQualityButton
+                            text: qsTr("High Quality")
+                            checkable: true
+                            checked: Chiaki.window.videoPreset == ChiakiWindow.VideoPreset.HighQuality
+                            onToggled: {
+                                Chiaki.window.videoPreset = ChiakiWindow.VideoPreset.HighQuality
+                                Chiaki.settings.videoPreset = ChiakiWindow.VideoPreset.HighQuality
+                            }
+                            KeyNavigation.left: defaultButton
+                            KeyNavigation.right: highQualitySpatialButton
+                            Keys.onReturnPressed: toggled()
+                            Keys.onEscapePressed: menuController.close()
+                        }
+
+                        MenuButton {
+                            id: highQualitySpatialButton
+                            text: qsTr("HQ + Spatial")
+                            checkable: true
+                            checked: Chiaki.window.videoPreset == ChiakiWindow.VideoPreset.HighQualitySpatial
+                            onToggled: {
+                                Chiaki.window.videoPreset = ChiakiWindow.VideoPreset.HighQualitySpatial
+                                Chiaki.settings.videoPreset = ChiakiWindow.VideoPreset.HighQualitySpatial
+                            }
+                            KeyNavigation.left: highQualityButton
+                            KeyNavigation.right: highQualityAdvancedSpatialButton
+                            Keys.onReturnPressed: toggled()
+                            Keys.onEscapePressed: menuController.close()
+                        }
+
+                        MenuButton {
+                            id: highQualityAdvancedSpatialButton
+                            text: qsTr("HQ + Adv Spatial")
+                            checkable: true
+                            checked: Chiaki.window.videoPreset == ChiakiWindow.VideoPreset.HighQualityAdvancedSpatial
+                            onToggled: {
+                                Chiaki.window.videoPreset = ChiakiWindow.VideoPreset.HighQualityAdvancedSpatial
+                                Chiaki.settings.videoPreset = ChiakiWindow.VideoPreset.HighQualityAdvancedSpatial
+                            }
+                            KeyNavigation.left: highQualitySpatialButton
+                            KeyNavigation.right: customButton
+                            Keys.onReturnPressed: toggled()
+                            Keys.onEscapePressed: menuController.close()
+                        }
+
+                        MenuButton {
+                            id: customButton
+                            text: qsTr("Custom")
+                            checkable: true
+                            checked: Chiaki.window.videoPreset == ChiakiWindow.VideoPreset.Custom
+                            onToggled: {
+                                Chiaki.window.videoPreset = ChiakiWindow.VideoPreset.Custom
+                                Chiaki.settings.videoPreset = ChiakiWindow.VideoPreset.Custom
+                            }
+                            KeyNavigation.left: highQualityAdvancedSpatialButton
+                            KeyNavigation.right: displaySettingsButton
+                            Keys.onReturnPressed: toggled()
+                            Keys.onEscapePressed: menuController.close()
+                        }
+
+                        MenuDivider { }
+
+                        MenuButton {
+                            id: displaySettingsButton
+                            text: qsTr("Display")
+                            iconName: "settings"
+                            checkable: false
+                            onClicked: root.openDisplaySettings()
+                            KeyNavigation.left: customButton
+                            KeyNavigation.right: {
+                                if(Chiaki.window.videoPreset == ChiakiWindow.VideoPreset.Custom)
+                                    placeboSettingsButton;
+                                else
+                                    displaySettingsButton;
+                            }
+                            Keys.onReturnPressed: {
+                                menuController.close();
+                                clicked();
+                            }
+                            Keys.onEscapePressed: menuController.close()
+                        }
+
+                        MenuButton {
+                            id: placeboSettingsButton
+                            text: qsTr("Placebo")
+                            iconName: "settings"
+                            checkable: false
+                            onClicked: root.openPlaceboSettings()
+                            KeyNavigation.left: displaySettingsButton
+                            visible: Chiaki.window.videoPreset == ChiakiWindow.VideoPreset.Custom
+                            Keys.onReturnPressed: {
+                                menuController.close();
+                                clicked();
+                            }
+                            Keys.onEscapePressed: menuController.close()
+                        }
+
+                        Item { Layout.fillWidth: true }
                     }
                 }
             }
@@ -916,7 +1116,14 @@ Item {
         x: Math.round((root.width - width) / 2)
         y: Math.round((root.height - height) / 2)
         modal: true
-        padding: 30
+        padding: C.Theme.space6
+        background: Rectangle {
+            radius: C.Theme.radiusLarge
+            color: C.Theme.surface
+            border.width: 1
+            border.color: C.Theme.borderStrong
+        }
+        Overlay.modal: Rectangle { color: view.tint(C.Theme.canvas, 0.7) }
         onAboutToShow: {
             closeAction = 0;
             sessionStopDialogActive = true;
@@ -931,34 +1138,33 @@ Item {
         }
 
         ColumnLayout {
+            spacing: 0
+
             Label {
                 Layout.alignment: Qt.AlignCenter
-                text: qsTr("Disconnect Session")
-                font.bold: true
-                font.pixelSize: 24
+                text: qsTr("Disconnect session")
+                font.pixelSize: C.Theme.fontHeading
+                font.weight: Font.Medium
+                color: C.Theme.text
             }
 
             Label {
-                Layout.topMargin: 10
+                Layout.topMargin: C.Theme.space2
                 Layout.alignment: Qt.AlignCenter
-                text: qsTr("Do you want the Console to go into sleep mode?")
-                font.pixelSize: 20
+                text: qsTr("Should the console go to sleep after you disconnect?")
+                font.pixelSize: C.Theme.fontBody
+                color: C.Theme.textSecondary
             }
 
             RowLayout {
-                Layout.topMargin: 30
+                Layout.topMargin: C.Theme.space5
                 Layout.alignment: Qt.AlignCenter
-                spacing: 30
+                spacing: C.Theme.space3
 
-                Button {
+                DialogButton {
                     id: sleepButton
                     Layout.preferredWidth: 200
-                    Layout.minimumHeight: 80
-                    Layout.maximumHeight: 80
                     text: qsTr("Sleep")
-                    font.pixelSize: 24
-                    Material.roundedScale: Material.SmallScale
-                    Material.background: activeFocus ? parent.Material.accent : undefined
                     KeyNavigation.right: noButton
                     Keys.onReturnPressed: clicked()
                     Keys.onEscapePressed: sessionStopDialog.close()
@@ -969,15 +1175,10 @@ Item {
                     }
                 }
 
-                Button {
+                DialogButton {
                     id: noButton
                     Layout.preferredWidth: 200
-                    Layout.minimumHeight: 80
-                    Layout.maximumHeight: 80
-                    text: qsTr("No")
-                    font.pixelSize: 24
-                    Material.roundedScale: Material.SmallScale
-                    Material.background: activeFocus ? parent.Material.accent : undefined
+                    text: qsTr("Leave on")
                     KeyNavigation.left: sleepButton
                     Keys.onReturnPressed: clicked()
                     Keys.onEscapePressed: sessionStopDialog.close()
@@ -1021,43 +1222,41 @@ Item {
 
         Rectangle {
             anchors.fill: parent
-            radius: 12
-            color: Material.background
-            border.color: "#666666"
+            radius: C.Theme.radiusLarge
+            color: C.Theme.surface
+            border.color: C.Theme.borderStrong
             border.width: 1
         }
 
         ColumnLayout {
             anchors.centerIn: parent
+            spacing: 0
 
             Label {
                 Layout.alignment: Qt.AlignCenter
-                text: qsTr("Disconnect Session")
-                font.bold: true
-                font.pixelSize: 24
+                text: qsTr("Disconnect session")
+                font.pixelSize: C.Theme.fontHeading
+                font.weight: Font.Medium
+                color: C.Theme.text
             }
 
             Label {
-                Layout.topMargin: 10
+                Layout.topMargin: C.Theme.space2
                 Layout.alignment: Qt.AlignCenter
-                text: qsTr("Do you want the Console to go into sleep mode?")
-                font.pixelSize: 20
+                text: qsTr("Should the console go to sleep after you disconnect?")
+                font.pixelSize: C.Theme.fontBody
+                color: C.Theme.textSecondary
             }
 
             RowLayout {
-                Layout.topMargin: 30
+                Layout.topMargin: C.Theme.space5
                 Layout.alignment: Qt.AlignCenter
-                spacing: 30
+                spacing: C.Theme.space3
 
-                Button {
+                DialogButton {
                     id: separateSleepButton
                     Layout.preferredWidth: 200
-                    Layout.minimumHeight: 80
-                    Layout.maximumHeight: 80
                     text: qsTr("Sleep")
-                    font.pixelSize: 24
-                    Material.roundedScale: Material.SmallScale
-                    Material.background: activeFocus ? parent.Material.accent : undefined
                     KeyNavigation.right: separateNoButton
                     Keys.onReturnPressed: clicked()
                     Keys.onEscapePressed: separateSessionStopWindow.visible = false
@@ -1067,15 +1266,10 @@ Item {
                     }
                 }
 
-                Button {
+                DialogButton {
                     id: separateNoButton
                     Layout.preferredWidth: 200
-                    Layout.minimumHeight: 80
-                    Layout.maximumHeight: 80
-                    text: qsTr("No")
-                    font.pixelSize: 24
-                    Material.roundedScale: Material.SmallScale
-                    Material.background: activeFocus ? parent.Material.accent : undefined
+                    text: qsTr("Leave on")
                     KeyNavigation.left: separateSleepButton
                     Keys.onReturnPressed: clicked()
                     Keys.onEscapePressed: separateSessionStopWindow.visible = false
@@ -1093,7 +1287,7 @@ Item {
         parent: Overlay.overlay
         x: Math.round((root.width - width) / 2)
         y: Math.round((root.height - height) / 2)
-        title: qsTr("Console Login PIN")
+        title: qsTr("Console login PIN")
         modal: true
         closePolicy: Popup.NoAutoClose
         standardButtons: Dialog.Ok | Dialog.Cancel
@@ -1113,11 +1307,51 @@ Item {
         onAccepted: Chiaki.enterPin(pinField.text)
         onRejected: Chiaki.stopSession(false)
         Material.roundedScale: Material.MediumScale
+        Material.background: C.Theme.surface
+        leftPadding: C.Theme.space5
+        rightPadding: C.Theme.space5
+        topPadding: C.Theme.space3
+        background: Rectangle {
+            radius: C.Theme.radiusLarge
+            color: C.Theme.surface
+            border.width: 1
+            border.color: C.Theme.borderStrong
+        }
+        header: Label {
+            text: sessionPinDialog.title
+            leftPadding: C.Theme.space5
+            rightPadding: C.Theme.space5
+            topPadding: C.Theme.space5
+            font.pixelSize: C.Theme.fontTitle
+            font.weight: Font.Medium
+            color: C.Theme.text
+        }
+        Overlay.modal: Rectangle { color: view.tint(C.Theme.canvas, 0.7) }
+        // The style's button box paints its own square-cornered fill; let the dialog card show through.
+        Component.onCompleted: if (footer && footer.background) footer.background.visible = false
 
         TextField {
             id: pinField
             echoMode: Chiaki.settings.streamerMode ? TextInput.Password : TextInput.Normal
-            implicitWidth: 200
+            implicitWidth: 280
+            topPadding: 0
+            bottomPadding: 0
+            leftPadding: C.Theme.space4
+            rightPadding: C.Theme.space4
+            verticalAlignment: TextInput.AlignVCenter
+            font.pixelSize: C.Theme.fontTitle
+            font.letterSpacing: 4
+            font.features: { "tnum": 1 }
+            color: C.Theme.text
+            selectionColor: C.Theme.accent
+            selectedTextColor: C.Theme.textOnAccent
+            background: Rectangle {
+                implicitHeight: C.Theme.controlHeight
+                radius: C.Theme.radius
+                color: C.Theme.canvas
+                border.width: pinField.activeFocus ? 2 : 1
+                border.color: pinField.activeFocus ? C.Theme.accent : C.Theme.border
+            }
             validator: RegularExpressionValidator { regularExpression: /[0-9]{4}/ }
             Keys.onReturnPressed: {
                 if(sessionPinDialog.standardButton(Dialog.Ok).enabled)
@@ -1154,41 +1388,59 @@ Item {
 
         Rectangle {
             anchors.fill: parent
-            radius: 12
-            color: Material.background
-            border.color: "#666666"
+            radius: C.Theme.radiusLarge
+            color: C.Theme.surface
+            border.color: C.Theme.borderStrong
             border.width: 1
         }
 
         ColumnLayout {
             anchors {
                 fill: parent
-                margins: 24
+                margins: C.Theme.space5
             }
+            spacing: C.Theme.space4
 
             Label {
-                Layout.alignment: Qt.AlignCenter
-                text: qsTr("Console Login PIN")
-                font.bold: true
-                font.pixelSize: 24
+                text: qsTr("Console login PIN")
+                font.pixelSize: C.Theme.fontTitle
+                font.weight: Font.Medium
+                color: C.Theme.text
             }
 
             TextField {
                 id: separatePinField
-                Layout.topMargin: 20
                 Layout.fillWidth: true
                 echoMode: Chiaki.settings.streamerMode ? TextInput.Password : TextInput.Normal
+                topPadding: 0
+                bottomPadding: 0
+                leftPadding: C.Theme.space4
+                rightPadding: C.Theme.space4
+                verticalAlignment: TextInput.AlignVCenter
+                font.pixelSize: C.Theme.fontTitle
+                font.letterSpacing: 4
+                font.features: { "tnum": 1 }
+                color: C.Theme.text
+                selectionColor: C.Theme.accent
+                selectedTextColor: C.Theme.textOnAccent
+                background: Rectangle {
+                    implicitHeight: C.Theme.controlHeight
+                    radius: C.Theme.radius
+                    color: C.Theme.canvas
+                    border.width: separatePinField.activeFocus ? 2 : 1
+                    border.color: separatePinField.activeFocus ? C.Theme.accent : C.Theme.border
+                }
                 validator: RegularExpressionValidator { regularExpression: /[0-9]{4}/ }
                 Keys.onReturnPressed: if (acceptableInput) separatePinOkButton.clicked()
                 Keys.onEscapePressed: separateSessionPinWindow.visible = false
             }
 
             RowLayout {
-                Layout.topMargin: 20
                 Layout.alignment: Qt.AlignRight
-                spacing: 16
+                spacing: C.Theme.space2
 
-                Button {
+                DialogButton {
+                    implicitHeight: C.Theme.controlHeight
                     text: qsTr("Cancel")
                     Keys.onReturnPressed: clicked()
                     onClicked: {
@@ -1197,8 +1449,9 @@ Item {
                     }
                 }
 
-                Button {
+                DialogButton {
                     id: separatePinOkButton
+                    implicitHeight: C.Theme.controlHeight
                     text: qsTr("OK")
                     enabled: separatePinField.acceptableInput
                     Keys.onReturnPressed: clicked()
