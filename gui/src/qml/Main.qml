@@ -5,6 +5,8 @@ import QtQuick.Controls.Material
 
 import org.streetpea.chiaking
 
+import "controls" as C
+
 Item {
     id: root
     property list<Item> restoreFocusItems
@@ -252,6 +254,7 @@ Item {
     Pane {
         anchors.fill: parent
         visible: !Chiaki.window.hasVideo && !Chiaki.window.keepVideo
+        background: Rectangle { color: C.Theme.canvas }
     }
 
     StackView {
@@ -259,7 +262,7 @@ Item {
         anchors.fill: parent
         hoverEnabled: false
         initialItem: mainViewComponent
-        font.pixelSize: 20
+        font.pixelSize: C.Theme.fontBody
 
         replaceEnter: Transition {
             PropertyAnimation {
@@ -288,7 +291,7 @@ Item {
         width: 1200
         anchors.top: parent.top
         anchors.horizontalCenter: parent.horizontalCenter
-        color: Material.background
+        color: C.Theme.canvas
         Loader {
             anchors.fill: parent
             id: placeboSettingsLoader
@@ -303,7 +306,7 @@ Item {
         height: 500
         width: 1200
         visible: opacity && !useSeparateStreamSettingsWindows
-        color: Material.background
+        color: C.Theme.canvas
         Loader {
             anchors.fill: parent
             id: displaySettingsLoader
@@ -318,7 +321,7 @@ Item {
         height: 600
         width: 1200
         visible: opacity && !useSeparateStreamSettingsWindows
-        color: Material.background
+        color: C.Theme.canvas
         Loader {
             anchors.fill: parent
             id: colorMappingSettingsLoader
@@ -331,7 +334,7 @@ Item {
         visible: useSeparateStreamSettingsWindows && displaySettingsRect.opacity > 0.0
         transientParent: Chiaki.window
         flags: Qt.Dialog | Qt.FramelessWindowHint
-        color: Material.background
+        color: C.Theme.canvas
         modality: Qt.NonModal
         x: Math.round(root.mapToGlobal(0, 0).x)
         y: Math.round(root.mapToGlobal(0, 0).y)
@@ -361,7 +364,7 @@ Item {
         visible: useSeparateStreamSettingsWindows && placeboSettingsRect.opacity > 0.0
         transientParent: Chiaki.window
         flags: Qt.Dialog | Qt.FramelessWindowHint
-        color: Material.background
+        color: C.Theme.canvas
         modality: Qt.NonModal
         x: Math.round(root.mapToGlobal(0, 0).x)
         y: Math.round(root.mapToGlobal(0, 0).y)
@@ -391,7 +394,7 @@ Item {
         visible: useSeparateStreamSettingsWindows && colorMappingSettingsRect.opacity > 0.0
         transientParent: Chiaki.window
         flags: Qt.Dialog | Qt.FramelessWindowHint
-        color: Material.background
+        color: C.Theme.canvas
         modality: Qt.NonModal
         x: Math.round(root.mapToGlobal(0, 0).x)
         y: Math.round(root.mapToGlobal(0, 0).y)
@@ -415,36 +418,57 @@ Item {
             sourceComponent: placeboColorMappingDialogComponent
         }
     }
+    // Error toast: raised card with a red alert mark, bottom centre.
     Rectangle {
         anchors {
             bottom: parent.bottom
             horizontalCenter: parent.horizontalCenter
-            bottomMargin: 30
+            bottomMargin: C.Theme.space6
         }
-        color: Material.accent
-        width: errorLayout.width + 40
-        height: errorLayout.height + 20
-        radius: 8
-        opacity: errorHideTimer.running ? 0.8 : 0.0
+        color: C.Theme.overlay
+        border.width: 1
+        border.color: C.Theme.borderStrong
+        width: errorRow.width + 2 * C.Theme.space5
+        height: errorRow.height + 2 * C.Theme.space4
+        radius: C.Theme.radiusLarge
+        opacity: errorHideTimer.running ? 1.0 : 0.0
 
         Behavior on opacity { NumberAnimation { duration: 500 } }
 
-        ColumnLayout {
-            id: errorLayout
+        RowLayout {
+            id: errorRow
             anchors.centerIn: parent
+            spacing: C.Theme.space3
 
-            Label {
-                id: errorTitleLabel
-                Layout.alignment: Qt.AlignCenter
-                font.bold: true
-                font.pixelSize: 24
+            C.Icon {
+                Layout.alignment: Qt.AlignTop
+                Layout.topMargin: 2
+                name: "alert"
+                size: 22
+                color: C.Theme.danger
             }
 
-            Label {
-                id: errorTextLabel
-                Layout.alignment: Qt.AlignCenter
-                horizontalAlignment: Text.AlignHCenter
-                font.pixelSize: 20
+            ColumnLayout {
+                id: errorLayout
+                spacing: C.Theme.space1
+
+                Label {
+                    id: errorTitleLabel
+                    Layout.maximumWidth: Math.min(720, root.width - 160)
+                    wrapMode: Text.WordWrap
+                    font.weight: Font.DemiBold
+                    font.pixelSize: C.Theme.fontBody
+                    color: C.Theme.text
+                }
+
+                Label {
+                    id: errorTextLabel
+                    Layout.maximumWidth: Math.min(720, root.width - 160)
+                    visible: text.length > 0
+                    wrapMode: Text.WordWrap
+                    font.pixelSize: C.Theme.fontSmall
+                    color: C.Theme.textSecondary
+                }
             }
         }
 
@@ -462,7 +486,32 @@ Item {
         x: Math.round((root.width - width) / 2)
         y: Math.round((root.height - height) / 2)
         modal: true
-        Material.roundedScale: Material.MediumScale
+        width: Math.min(560, root.width - 2 * C.Theme.space6)
+        padding: C.Theme.space5
+        topPadding: C.Theme.space3
+        bottomPadding: C.Theme.space5
+
+        background: Rectangle {
+            color: C.Theme.raised
+            radius: C.Theme.radiusLarge
+            border.width: 1
+            border.color: C.Theme.borderStrong
+        }
+
+        Overlay.modal: Rectangle {
+            color: Qt.rgba(C.Theme.canvas.r, C.Theme.canvas.g, C.Theme.canvas.b, 0.72)
+        }
+
+        header: Label {
+            text: infoDialog.title
+            leftPadding: C.Theme.space5
+            rightPadding: C.Theme.space5
+            topPadding: C.Theme.space5
+            wrapMode: Text.WordWrap
+            font.pixelSize: C.Theme.fontTitle
+            font.weight: Font.DemiBold
+            color: C.Theme.text
+        }
         onOpened: infoDialogLabel.forceActiveFocus(Qt.TabFocusReason)
         onClosed: {
             if (restoreFocusItem)
@@ -471,41 +520,35 @@ Item {
         }
 
         Component.onCompleted: {
-            header.horizontalAlignment = Text.AlignHCenter;
             header.background = null;
         }
 
         ColumnLayout {
-            spacing: 20
+            width: infoDialog.availableWidth
+            spacing: C.Theme.space5
 
             Label {
                 id: infoDialogLabel
+                Layout.fillWidth: true
+                wrapMode: Text.WordWrap
+                lineHeight: 1.15
+                font.pixelSize: C.Theme.fontBody
+                color: C.Theme.textSecondary
                 Keys.onEscapePressed: infoDialog.close()
                 Keys.onReturnPressed: infoDialog.close()
             }
 
             RowLayout {
-                Layout.alignment: Qt.AlignCenter
+                Layout.alignment: Qt.AlignRight
 
-                Button {
+                C.Button {
                     text: qsTr("OK")
-                    Material.background: Material.accent
-                    flat: true
-                    leftPadding: 50
+                    highlighted: true
                     onClicked: infoDialog.close()
-                    Material.roundedScale: Material.SmallScale
-
-                    Image {
-                        anchors {
-                            left: parent.left
-                            verticalCenter: parent.verticalCenter
-                            leftMargin: 12
-                        }
-                        width: 28
-                        height: 28
-                        sourceSize: Qt.size(width, height)
-                        source: root.controllerButton("cross")
-                    }
+                    icon.source: root.controllerButton("cross")
+                    icon.color: "transparent"
+                    icon.width: 24
+                    icon.height: 24
                 }
             }
         }

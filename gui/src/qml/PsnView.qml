@@ -4,6 +4,8 @@ import QtQuick.Controls.Material
 
 import org.streetpea.chiaking
 
+import "controls" as C
+
 Rectangle {
     id: view
     property bool allowClose: false
@@ -11,7 +13,7 @@ Rectangle {
     property bool textVisible: true
     property bool registOnly: false
     property list<Item> restoreFocusItems
-    color: "black"
+    color: C.Theme.canvas
 
     StackView.onActivated: infoLabel.visible = false
 
@@ -57,6 +59,12 @@ Rectangle {
         anchors.centerIn: parent
         opacity: textVisible ? 1.0: 0.0
         visible: opacity
+        width: Math.min(implicitWidth, view.width - 2 * C.Theme.space6)
+        horizontalAlignment: Text.AlignHCenter
+        wrapMode: Text.WordWrap
+        font.pixelSize: C.Theme.fontTitle
+        font.weight: Font.Medium
+        color: C.Theme.text
         text: qsTr("Establishing connection with console over PSN ...")
         Behavior on opacity { NumberAnimation { duration: 250 } }
     }
@@ -72,8 +80,9 @@ Rectangle {
         BusyIndicator {
             id: spinner
             anchors.centerIn: parent
-            width: 70
+            width: 56
             height: width
+            opacity: errorTitleLabel.visible ? 0.0 : 1.0
         }
 
         Label {
@@ -81,8 +90,10 @@ Rectangle {
             anchors {
                 top: spinner.bottom
                 horizontalCenter: spinner.horizontalCenter
-                topMargin: 30
+                topMargin: C.Theme.space5
             }
+            font.pixelSize: C.Theme.fontSmall
+            color: C.Theme.textSecondary
             opacity: (textVisible && !cancelling) ? 1.0: 0.0
             visible: opacity
             text: {
@@ -96,8 +107,15 @@ Rectangle {
             anchors {
                 bottom: spinner.top
                 horizontalCenter: spinner.horizontalCenter
+                // keep the title and its message clear of the spinner below
+                bottomMargin: errorTextLabel.height + C.Theme.space2 + C.Theme.space5
             }
-            font.pixelSize: 24
+            width: Math.min(implicitWidth, view.width - 2 * C.Theme.space6)
+            horizontalAlignment: Text.AlignHCenter
+            wrapMode: Text.WordWrap
+            font.pixelSize: C.Theme.fontHeading
+            font.weight: Font.DemiBold
+            color: C.Theme.text
             visible: text
             onVisibleChanged: {
                 if (visible) {
@@ -115,8 +133,13 @@ Rectangle {
             anchors {
                 top: errorTitleLabel.bottom
                 horizontalCenter: errorTitleLabel.horizontalCenter
-                topMargin: 10
+                topMargin: C.Theme.space2
             }
+            width: Math.min(implicitWidth, view.width - 2 * C.Theme.space6)
+            horizontalAlignment: Text.AlignHCenter
+            wrapMode: Text.WordWrap
+            font.pixelSize: C.Theme.fontBody
+            color: C.Theme.textSecondary
         }
     }
 
@@ -159,12 +182,42 @@ Rectangle {
         }
         onAccepted: Chiaki.enterPin(pinField.text)
         onRejected: Chiaki.stopSession(false)
-        Material.roundedScale: Material.MediumScale
+        padding: C.Theme.space5
+        topPadding: C.Theme.space3
+
+        background: Rectangle {
+            color: C.Theme.raised
+            radius: C.Theme.radiusLarge
+            border.width: 1
+            border.color: C.Theme.borderStrong
+        }
+
+        Overlay.modal: Rectangle {
+            color: Qt.rgba(C.Theme.canvas.r, C.Theme.canvas.g, C.Theme.canvas.b, 0.72)
+        }
+
+        Component.onCompleted: {
+            if (footer)
+                footer.background = null;
+        }
+
+        header: Label {
+            text: sessionPinDialog.title
+            leftPadding: C.Theme.space5
+            rightPadding: C.Theme.space5
+            topPadding: C.Theme.space5
+            font.pixelSize: C.Theme.fontTitle
+            font.weight: Font.DemiBold
+            color: C.Theme.text
+        }
 
         TextField {
             id: pinField
             echoMode: Chiaki.settings.streamerMode ? TextInput.Password : TextInput.Normal
-            implicitWidth: 200
+            implicitWidth: 240
+            font.pixelSize: C.Theme.fontTitle
+            font.letterSpacing: 4
+            horizontalAlignment: TextInput.AlignHCenter
             validator: RegularExpressionValidator { regularExpression: /[0-9]{4}/ }
             Keys.onReturnPressed: {
                 if(sessionPinDialog.standardButton(Dialog.Ok).enabled)
