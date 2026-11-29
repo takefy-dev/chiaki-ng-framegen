@@ -312,6 +312,7 @@ StreamSessionConnectInfo::StreamSessionConnectInfo(
 	this->rumble_haptics_intensity = settings->GetRumbleHapticsIntensity();
 	this->buttons_by_pos = settings->GetButtonsByPosition();
 	this->start_mic_unmuted = settings->GetStartMicUnmuted();
+	this->disable_awdl = settings->GetDisableAwdlWhileStreaming();
 	this->port_guessing_enabled = settings->GetPortGuessingEnabled();
 	this->port_guess_count = settings->GetPortGuessCount();
 	this->port_guess_socket_count = settings->GetPortGuessSocketCount();
@@ -440,6 +441,7 @@ StreamSession::StreamSession(const StreamSessionConnectInfo &connect_info, QObje
 #endif
 	audio_volume = connect_info.audio_volume;
 	start_mic_unmuted = connect_info.start_mic_unmuted;
+	disable_awdl = connect_info.disable_awdl;
 	audio_out_device_name = connect_info.audio_out_device;
 	audio_in_device_name = connect_info.audio_in_device;
 
@@ -737,6 +739,9 @@ StreamSession::~StreamSession()
 #endif
 	StopBtHaptics();
 
+	// Turn the AirDrop radio back on while the log can still say so
+	awdl_guard.reset();
+
 	// Prepare log for shutdown BEFORE joining session threads
 	// This prevents crashes from log callbacks during shutdown
 	log.PrepareShutdown();
@@ -833,11 +838,18 @@ void StreamSession::Start()
 		throw ChiakiException("Chiaki Session Start failed");
 	}
 	session_started = true;
+	if(disable_awdl)
+	{
+		awdl_guard = std::make_unique<AwdlGuard>(log.GetChiakiLog());
+		awdl_guard->Engage();
+	}
 }
 
 void StreamSession::Stop()
 {
 	mic_active.storeRelaxed(false);
+	if(awdl_guard)
+		awdl_guard->Release();
 	chiaki_session_stop(&session);
 }
 
