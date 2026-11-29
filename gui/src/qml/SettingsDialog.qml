@@ -1830,6 +1830,20 @@ DialogView {
                         title: qsTr("Network")
 
                         C.SettingRow {
+                            visible: Qt.platform.os === "osx" && typeof Chiaki.settings.disableAirdropWhileStreaming !== "undefined"
+                            title: qsTr("Turn off AirDrop while streaming")
+                            description: qsTr("AirDrop's radio makes Wi-Fi pause every few seconds, which freezes the stream. It comes back on when the stream ends.")
+                            modified: !Chiaki.settings.disableAirdropWhileStreaming
+                            defaultText: qsTr("On")
+                            onReset: Chiaki.settings.disableAirdropWhileStreaming = true
+
+                            C.CheckBox {
+                                checked: Chiaki.settings.disableAirdropWhileStreaming
+                                onToggled: Chiaki.settings.disableAirdropWhileStreaming = checked
+                            }
+                        }
+
+                        C.SettingRow {
                             title: qsTr("Weak Wi-Fi warning")
                             description: qsTr("Warn when at least this share of packets is dropped.")
                             modified: Chiaki.settings.wifiDroppedNotif != 3

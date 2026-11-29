@@ -326,6 +326,17 @@ void QmlSettings::setStartMicUnmuted(bool startMicUnmuted)
     emit startMicUnmutedChanged();
 }
 
+bool QmlSettings::disableAirdropWhileStreaming() const
+{
+    return settings->GetDisableAwdlWhileStreaming();
+}
+
+void QmlSettings::setDisableAirdropWhileStreaming(bool disable)
+{
+    settings->SetDisableAwdlWhileStreaming(disable);
+    emit disableAirdropWhileStreamingChanged();
+}
+
 #if CHIAKI_GUI_ENABLE_SPEEX
 bool QmlSettings::speechProcessing() const
 {
@@ -1920,6 +1931,7 @@ void QmlSettings::refreshAllKeys()
     emit buttonsByPositionChanged();
     emit allowJoystickBackgroundEventsChanged();
     emit startMicUnmutedChanged();
+    emit disableAirdropWhileStreamingChanged();
     emit showStreamStatsChanged();
     emit streamerModeChanged();
 #ifdef CHIAKI_GUI_ENABLE_STEAMDECK_NATIVE

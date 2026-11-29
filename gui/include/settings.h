@@ -282,6 +282,9 @@ class Settings : public QObject
 		bool GetAllowJoystickBackgroundEvents() const { return settings.value("settings/allow_joystick_background_events", true).toBool(); }
 		void SetAllowJoystickBackgroundEvents(bool enabled) { settings.setValue("settings/allow_joystick_background_events", enabled); }
 
+		// macOS: turn off the AirDrop radio (awdl0) while streaming, see AwdlGuard
+		bool GetDisableAwdlWhileStreaming() const { return settings.value("settings/disable_awdl_while_streaming", true).toBool(); }
+		void SetDisableAwdlWhileStreaming(bool disable) { settings.setValue("settings/disable_awdl_while_streaming", disable); }
 		bool GetStartMicUnmuted() const          { return settings.value("settings/start_mic_unmuted", false).toBool(); }
 		void SetStartMicUnmuted(bool unmuted) { return settings.setValue("settings/start_mic_unmuted", unmuted); }
 

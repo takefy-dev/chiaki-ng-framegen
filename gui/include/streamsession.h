@@ -31,6 +31,7 @@
 #include "sessionlog.h"
 #include "controllermanager.h"
 #include "settings.h"
+#include "awdlguard.h"
 
 #include <QObject>
 #include <QImage>
@@ -44,6 +45,7 @@
 #include <QAtomicInteger>
 
 #include <atomic>
+#include <memory>
 #if CHIAKI_GUI_ENABLE_SPEEX
 #include <QQueue>
 #include <speex/speex_echo.h>
@@ -107,6 +109,7 @@ class DualSenseBtHaptics;
 		bool buttons_by_pos;
 		bool enable_idr_on_fec_failure;
 		bool start_mic_unmuted;
+		bool disable_awdl;
 		bool port_guessing_enabled;
 		int port_guess_count;
 		int port_guess_socket_count;
@@ -245,6 +248,8 @@ class StreamSession : public QObject
 		QElapsedTimer double_tap_timer;
 		RumbleHapticsIntensity rumble_haptics_intensity;
 		bool start_mic_unmuted;
+		bool disable_awdl;
+		std::unique_ptr<AwdlGuard> awdl_guard;
 		bool session_started;
 
 		ChiakiFfmpegDecoder *ffmpeg_decoder;
