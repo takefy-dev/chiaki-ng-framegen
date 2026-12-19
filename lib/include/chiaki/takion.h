@@ -120,6 +120,15 @@ typedef struct chiaki_takion_connect_info_t
 } ChiakiTakionConnectInfo;
 
 
+typedef struct chiaki_video_reorder_t
+{
+	bool adaptive;
+	int64_t wait_us, updated_us;
+	int64_t start_us, deadline_us;
+	int64_t skipped_start_us;
+	uint16_t skipped_first, skipped_count;
+} ChiakiVideoReorder;
+
 typedef struct chiaki_takion_t
 {
 	ChiakiLog *log;
@@ -155,8 +164,7 @@ typedef struct chiaki_takion_t
 	ChiakiReorderQueue data_queue;
 	ChiakiReorderQueue video_queue;
 	bool video_queue_initialized;
-	int64_t video_queue_head_wait_start_us;
-	uint64_t video_queue_head_wait_seq_num;
+	ChiakiVideoReorder video_reorder;
 	ChiakiTakionSendBuffer send_buffer;
 	/**
 	 * send_buffer only exists from the end of the handshake until the receive loop ends.

@@ -8,6 +8,7 @@
 
 #define CHIAKI_UNIT_TEST
 #include "../lib/src/takionsendbuffer.c"
+#include "../lib/src/videoreorder.h"
 
 #include "test_log.h"
 
@@ -326,7 +327,82 @@ static MunitResult test_takion_send_after_receive_error(const MunitParameter par
 #endif
 }
 
+static MunitResult test_video_reorder_burst(const MunitParameter params[], void *user)
+{
+	ChiakiReorderQueue q;
+	ChiakiVideoReorder r;
+	video_reorder_init(&r, true);
+	munit_assert_int(chiaki_reorder_queue_init_16(&q, 8, 65534), ==, CHIAKI_ERR_SUCCESS);
+	munit_assert_uint64(video_reorder_timeout_ms(&r, 1), ==, UINT64_MAX);
+	// Two gaps across the 16-bit wrap, with one buffered packet after each.
+	chiaki_reorder_queue_push(&q, 65535, &q);
+	chiaki_reorder_queue_push(&q, 2, &r);
+	munit_assert_uint64(video_reorder_skip(&r, &q, 1000), ==, 0);
+	munit_assert_uint64(video_reorder_timeout_ms(&r, 16999), ==, 1);
+	munit_assert_uint64(video_reorder_skip(&r, &q, 16999), ==, 0);
+	munit_assert_uint64(video_reorder_timeout_ms(&r, 17000), ==, 0);
+	munit_assert_uint64(video_reorder_skip(&r, &q, 17000), ==, 1);
+	void *entry;
+	munit_assert_true(chiaki_reorder_queue_pull(&q, NULL, &entry));
+	munit_assert_ptr_equal(entry, &q);
+	munit_assert_uint64(video_reorder_skip(&r, &q, 17000), ==, 2);
+	munit_assert_true(chiaki_reorder_queue_pull(&q, NULL, &entry));
+	munit_assert_ptr_equal(entry, &r);
+	munit_assert_uint64(video_reorder_skip(&r, &q, 17000), ==, 0);
+	munit_assert_int64(r.wait_us, ==, 14000);
+	munit_assert_uint64(video_reorder_timeout_ms(&r, 17000), ==, UINT64_MAX);
+
+	// A duplicate teaches nothing. A skipped packet arriving 22 ms late does.
+	video_reorder_arrival(&r, 3, 2, 20000);
+	munit_assert_int64(r.wait_us, ==, 14000);
+	video_reorder_arrival(&r, 3, 0, 23000);
+	munit_assert_int64(r.wait_us, ==, 26000);
+	chiaki_reorder_queue_push(&q, 4, &q);
+	video_reorder_skip(&r, &q, 30000);
+	munit_assert_uint64(video_reorder_timeout_ms(&r, 30000), ==, 26);
+	video_reorder_arrival(&r, 3, 3, 54000);
+	chiaki_reorder_queue_push(&q, 3, &r);
+	munit_assert_true(chiaki_reorder_queue_pull(&q, NULL, &entry));
+	munit_assert_ptr_equal(entry, &r);
+	munit_assert_true(chiaki_reorder_queue_pull(&q, NULL, &entry));
+	munit_assert_ptr_equal(entry, &q);
+	video_reorder_skip(&r, &q, 54000);
+	munit_assert_uint64(video_reorder_timeout_ms(&r, 54000), ==, UINT64_MAX);
+	chiaki_reorder_queue_fini(&q);
+	return MUNIT_OK;
+}
+
+static MunitResult test_video_reorder_limits(const MunitParameter params[], void *user)
+{
+	for(int adaptive = 0; adaptive <= 1; adaptive++)
+	{
+		ChiakiReorderQueue q;
+		ChiakiVideoReorder r;
+		video_reorder_init(&r, adaptive);
+		munit_assert_int(chiaki_reorder_queue_init_16(&q, 6, 0), ==, CHIAKI_ERR_SUCCESS);
+		for(int i = 0; i < 8; i++)
+		{
+			int64_t now = 100000 * i;
+			chiaki_reorder_queue_push(&q, 2*i + 1, &q);
+			video_reorder_skip(&r, &q, now);
+			munit_assert_uint64(video_reorder_skip(&r, &q, now + 16000), ==, 1);
+			munit_assert_true(chiaki_reorder_queue_pull(&q, NULL, NULL));
+			video_reorder_skip(&r, &q, now + 16000);
+		}
+		munit_assert_int64(r.wait_us, ==, adaptive ? 8000 : 16000);
+		video_reorder_arrival(&r, 16, 14, 735000);
+		munit_assert_int64(r.wait_us, ==, adaptive ? 36000 : 16000);
+		chiaki_reorder_queue_push(&q, 17, &q);
+		video_reorder_skip(&r, &q, 21000000);
+		munit_assert_uint64(video_reorder_timeout_ms(&r, 21000000), ==, 16);
+		chiaki_reorder_queue_fini(&q);
+	}
+	return MUNIT_OK;
+}
+
 MunitTest tests_takion[] = {
+	{ "/video_reorder_burst", test_video_reorder_burst, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL },
+	{ "/video_reorder_limits", test_video_reorder_limits, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL },
 	{
 		"/av_packet_parse",
 		test_av_packet_parse,
