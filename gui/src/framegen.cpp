@@ -568,6 +568,7 @@ void FrameGenStage::workerMain()
 			robzfg::AppleInterpolator::Config apple_config;
 			apple_config.frames_between = config.target_fps >= 100 ? 3 : 1;
 			apple_config.band_pixel_limit = config.band_pixel_limit;
+			apple_config.performance_mode = config.performance_mode;
 			engine->ok = engine->apple.init(apple_config, &error);
 			// Starting Apple's sessions takes long enough to stall video; do it now, while
 			// frames still go straight to the renderer (engine_ready is not set yet).

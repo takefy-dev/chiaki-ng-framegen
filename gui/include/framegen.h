@@ -61,6 +61,8 @@ public:
 		// Passed on to the engine: 0 lets it decide whether the picture has to be split into
 		// bands (see robzfg::AppleInterpolator::Config).
 		int band_pixel_limit = 0;
+		// Interpolate 1080p streams at 720p while retaining the original frames.
+		bool performance_mode = false;
 	};
 
 	// Called for every frame that should be shown; takes ownership of the frame. Runs on the

@@ -11,6 +11,7 @@
 
 #include "robzfg/apple_interpolator.h"
 
+#import <Accelerate/Accelerate.h>
 #import <CoreVideo/CoreVideo.h>
 #import <Foundation/Foundation.h>
 #import <VideoToolbox/VideoToolbox.h>
@@ -22,6 +23,7 @@
 #include <cmath>
 #include <cstring>
 #include <mutex>
+#include <type_traits>
 #include <vector>
 
 namespace robzfg
@@ -41,6 +43,41 @@ void setError(std::string *error, const std::string &text)
 {
 	if(error)
 		*error = text;
+}
+
+// Resize straight into or out of the processor's NV12 buffer. Each chroma
+// sample is a Cb/Cr pair, at half the luma width and height.
+template<typename Picture>
+bool scalePicture(CVPixelBufferRef buffer, const Picture &picture)
+{
+	// A read-only view is always the source, a writable view the destination.
+	constexpr bool upload = std::is_same_v<Picture, Nv12View>;
+	static_assert(upload || std::is_same_v<Picture, Nv12Mut>);
+	const CVPixelBufferLockFlags flags = upload ? 0 : kCVPixelBufferLock_ReadOnly;
+	if(CVPixelBufferLockBaseAddress(buffer, flags) != kCVReturnSuccess)
+		return false;
+	bool ok = true;
+	for(size_t i = 0; i < 2; i++)
+	{
+		const size_t div = i + 1;
+		vImage_Buffer full = {const_cast<uint8_t *>(i ? picture.uv : picture.y),
+			(size_t)picture.height / div, (size_t)picture.width / div,
+			(size_t)(i ? picture.uv_stride : picture.y_stride)};
+		vImage_Buffer small = {CVPixelBufferGetBaseAddressOfPlane(buffer, i),
+			CVPixelBufferGetHeightOfPlane(buffer, i), CVPixelBufferGetWidthOfPlane(buffer, i),
+			CVPixelBufferGetBytesPerRowOfPlane(buffer, i)};
+		const auto *src = upload ? &full : &small;
+		auto *dst = upload ? &small : &full;
+		const auto result = i ? vImageScale_CbCr8(src, dst, nullptr, kvImageNoFlags)
+			: vImageScale_Planar8(src, dst, nullptr, kvImageNoFlags);
+		if(result != kvImageNoError)
+		{
+			ok = false;
+			break;
+		}
+	}
+	CVPixelBufferUnlockBaseAddress(buffer, flags);
+	return ok;
 }
 
 // Copies `rows` luma rows of an NV12 picture, starting at row `top`, into a pixel buffer.
@@ -91,6 +128,8 @@ struct AppleInterpolator::Impl
 	};
 
 	int frames_between = 1;
+	bool performance_mode = false;
+	bool scaled = false;
 	int band_pixel_limit = 0; // 0: whole picture if the system takes it, bands otherwise
 	// set when a whole-picture session turned out not to work after all: use bands from now on
 	bool whole_picture_failed = false;
@@ -152,6 +191,13 @@ struct AppleInterpolator::Impl
 			CVPixelBufferPoolRelease(destination_pool);
 		source_pool = destination_pool = nullptr;
 		w = h = band_height = 0;
+		scaled = false;
+	}
+
+	void fallbackToQuality()
+	{
+		closeSession();
+		performance_mode = false;
 	}
 
 	static CVPixelBufferPoolRef makePool(NSDictionary *attributes, int w, int h)
@@ -271,7 +317,17 @@ struct AppleInterpolator::Impl
 		closeSession();
 		std::string whole_error;
 		const bool try_whole = band_pixel_limit <= 0 && !whole_picture_failed;
-		if(try_whole && startBands(width, height, {0}, &whole_error))
+		// Only the interpolation session changes size. The input and output
+		// views, duplicate detection and renderer all stay at stream resolution.
+		if(performance_mode && width == 1920 && height == 1080 && band_pixel_limit <= 0)
+		{
+			scaled = startBands(1280, 720, {0}, &whole_error);
+			if(!scaled)
+				fallbackToQuality();
+		}
+		if(scaled)
+			band_height = 720;
+		else if(try_whole && startBands(width, height, {0}, &whole_error))
 		{
 			band_height = height;
 		}
@@ -301,7 +357,8 @@ struct AppleInterpolator::Impl
 		}
 		w = width;
 		h = height;
-		planSeams();
+		if(!scaled)
+			planSeams();
 		phases.clear();
 		for(int k = 1; k <= frames_between; k++)
 			phases.push_back((float)k / (float)(frames_between + 1));
@@ -370,7 +427,7 @@ struct AppleInterpolator::Impl
 		if(bands.size() == 1)
 		{
 			ok = makeBand(bands[0], error);
-			if(!ok && band_pixel_limit <= 0)
+			if(!ok && !scaled && band_pixel_limit <= 0)
 			{
 				// the system took the whole picture and then could not work on it: bands from now on
 				whole_picture_failed = true;
@@ -469,6 +526,7 @@ bool AppleInterpolator::init(const Config &config, std::string *error)
 	d->frames_between = config.frames_between >= 3 ? 3 : 1;
 	d->band_pixel_limit = config.band_pixel_limit > 0 ? config.band_pixel_limit : 0;
 	d->whole_picture_failed = false;
+	d->performance_mode = config.performance_mode;
 	d->color_set = false;
 	return true;
 }
@@ -487,6 +545,8 @@ bool AppleInterpolator::prepare(int width, int height, std::string *error)
 
 std::string AppleInterpolator::gpuName() const
 {
+	if(d->scaled)
+		return "Apple (VideoToolbox, Performance 720p)";
 	if(d->bands.size() > 1)
 		return "Apple (VideoToolbox, " + std::to_string(d->bands.size()) + " bands)";
 	return "Apple (VideoToolbox)";
@@ -534,7 +594,18 @@ bool AppleInterpolator::push(const Nv12View &frame, const ColorInfo &color, std:
 	for(size_t i = 0; i < d->bands.size(); i++)
 	{
 		Impl::Band &band = d->bands[i];
-		copyIn(frame, band.top, d->band_height, fresh[i]);
+		if(d->scaled)
+		{
+			if(!scalePicture(fresh[i], frame))
+			{
+				CVPixelBufferRelease(fresh[i]);
+				d->fallbackToQuality();
+				setError(error, "could not downscale the input frame, reverting to Quality");
+				return false;
+			}
+		}
+		else
+			copyIn(frame, band.top, d->band_height, fresh[i]);
 		tagColor(fresh[i], color);
 		if(band.prev)
 			CVPixelBufferRelease(band.prev);
@@ -566,7 +637,10 @@ bool AppleInterpolator::interpolate(float t, const Nv12Mut &out, InterpolateTimi
 	}
 	if(!d->made_valid && !d->makePair(error))
 	{
-		d->dropMade();
+		if(d->scaled)
+			d->fallbackToQuality();
+		else
+			d->dropMade();
 		return false;
 	}
 	// the generated frame closest to the wanted time
@@ -574,7 +648,17 @@ bool AppleInterpolator::interpolate(float t, const Nv12Mut &out, InterpolateTimi
 	for(size_t i = 1; i < d->phases.size(); i++)
 		if(std::abs(d->phases[i] - t) < std::abs(d->phases[best] - t))
 			best = i;
-	d->copyOut(best, out);
+	if(d->scaled)
+	{
+		if(!scalePicture(d->bands[0].made[best], out))
+		{
+			d->fallbackToQuality();
+			setError(error, "could not upscale the generated frame, reverting to Quality");
+			return false;
+		}
+	}
+	else
+		d->copyOut(best, out);
 	if(timing)
 		timing->total_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
 	return true;

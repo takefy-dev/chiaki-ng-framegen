@@ -27,6 +27,8 @@ public:
 		// and stitched. 0 picks for itself: the whole picture where the system accepts it,
 		// otherwise bands of 921600 pixels (what macOS 26.2 accepts, so 1080p takes 3 bands).
 		int band_pixel_limit = 0;
+		// Interpolate 1080p streams at 720p while retaining the original frames.
+		bool performance_mode = false;
 	};
 
 	AppleInterpolator();

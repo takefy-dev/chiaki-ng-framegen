@@ -22,7 +22,7 @@ target_include_directories(robzfg PUBLIC include)
 # so the calls into macOS 26 API need no guard of their own; the symbols are weak-linked.
 set_source_files_properties(src/apple_interpolator.mm PROPERTIES COMPILE_FLAGS "-fobjc-arc -Wno-unguarded-availability-new")
 target_compile_definitions(robzfg PUBLIC ROBZFG_HAVE_APPLE=1)
-target_link_libraries(robzfg PUBLIC "-framework VideoToolbox" "-framework CoreVideo" "-framework CoreMedia" "-framework Foundation")
+target_link_libraries(robzfg PUBLIC "-framework Accelerate" "-framework VideoToolbox" "-framework CoreVideo" "-framework CoreMedia" "-framework Foundation")
 
 if(CHIAKI_ENABLE_TESTS)
 	add_executable(framegen-engine-test test/apple_interpolator_test.cpp test/synthetic_scene.h)

@@ -223,20 +223,44 @@ FrameGenStage::Config configFor(bool enabled, unsigned int stream_fps, const Sce
 // ------------------------------------------------------------------------------------ tests
 
 // A 30 fps game comes out at an even 60: one generated frame between every two real ones.
-void testDoubles30()
+void testDoubles30(bool performance = false)
 {
-	const char *name = "30 fps in, even 60 fps out";
+	const char *name = performance ? "Performance 1080p, 30 fps to 60 fps" : "30 fps in, even 60 fps out";
 	printf("  %s\n", name);
 	Scene scene(1920, 1080, 12, 0, true);
 	FrameGenStage stage;
 	Recorder recorder;
-	stage.start(configFor(true, 30, scene), recorder.fn());
+	auto config = configFor(true, 30, scene);
+	config.performance_mode = performance;
+	Frame original(scene.w, scene.h);
+	scene.fill(original, 60);
+	bool dimensions_ok = true;
+	bool original_intact = false;
+	stage.start(config, [&, record = recorder.fn()](ChiakiFfmpegFrame frame, int32_t lost, qint64 delivery) {
+		const AVFrame *picture = frame.frame;
+		dimensions_ok &= picture->width == scene.w && picture->height == scene.h && picture->format == AV_PIX_FMT_NV12;
+		// Check both planes of an original after interpolation has settled.
+		if(dimensions_ok && std::abs(frame.pts - 2.0) < 1e-9)
+		{
+			original_intact = true;
+			for(int plane = 0; plane < 2; plane++)
+			{
+				const auto &bytes = plane ? original.uv : original.y;
+				for(int row = 0; row < scene.h / (plane + 1); row++)
+					original_intact &= memcmp(picture->data[plane] + row * picture->linesize[plane],
+						bytes.data() + row * scene.w, scene.w) == 0;
+			}
+		}
+		record(frame, lost, delivery);
+	});
 	const int count = 105;
 	const std::vector<Fed> fed = feed(stage, scene, count, 30.0, [](int i) { return i; });
 	std::this_thread::sleep_for(std::chrono::milliseconds(120));
 	const double source_fps = stage.sourceFps(), output_fps = stage.outputFps(), generate_ms = stage.generateMs();
 	const std::string status = stage.status().toStdString();
 	stage.stop();
+	expect(dimensions_ok, name, "every output picture must be 1920x1080 NV12");
+	expect(original_intact, name, "both planes of the real frame must be unchanged");
 	const std::vector<Shown> shown = recorder.take();
 
 	printf("    %d frames in, %zu out; reported %.1f fps in, %.1f fps out, %.2f ms per generated frame, status \"%s\"\n",
@@ -467,6 +491,7 @@ int main(int argc, char **argv)
 	testUnsupportedFormat();
 	testAlready60();
 	testDoubles30();
+	testDoubles30(true);
 	testDropsRepeats();
 	testSelfTestReports();
 	testSelfTestAbandoned();

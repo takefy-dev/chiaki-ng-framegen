@@ -304,6 +304,7 @@ QmlBackend::QmlBackend(Settings *settings, QmlMainWindow *window)
     if (qEnvironmentVariableIsSet("CHIAKI_FRAMEGEN_SELFTEST")) {
         FrameGenStage::Config selftest_config;
         selftest_config.enabled = true;
+        selftest_config.performance_mode = settings->GetFrameGenPerformance();
         selftest_config.target_fps = 60;
         selftest_config.stream_fps = 30;
         selftest_config.stream_width = 1920;
@@ -1008,6 +1009,7 @@ void QmlBackend::createSession(const StreamSessionConnectInfo &connect_info)
     {
         FrameGenStage::Config framegen_config;
         framegen_config.enabled = settings->GetFrameGenEnabled();
+        framegen_config.performance_mode = settings->GetFrameGenPerformance();
         framegen_config.target_fps = 60;
         framegen_config.stream_fps = connect_info.video_profile.max_fps;
         framegen_config.stream_width = static_cast<int>(connect_info.video_profile.width);

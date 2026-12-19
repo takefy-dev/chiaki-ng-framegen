@@ -81,7 +81,7 @@ bool makeMiddle(AppleInterpolator &engine, const Scene &scene, int k, Frame &pre
 // ------------------------------------------------------------------------------------ tests
 
 // The frame between two frames shows the background halfway, and the fast square halfway too.
-void testMidpoint(const char *name, int w, int h)
+void testMidpoint(const char *name, int w, int h, bool performance = false)
 {
 	printf("  %s\n", name);
 	const float s = h / 1080.0f;
@@ -90,6 +90,7 @@ void testMidpoint(const char *name, int w, int h)
 	AppleInterpolator engine;
 	std::string error;
 	AppleInterpolator::Config config;
+	config.performance_mode = performance;
 	expect(engine.init(config, &error), name, "init: " + error);
 	Frame prev(w, h), cur(w, h), out(w, h);
 	const bool ok = makeMiddle(engine, scene, 3, prev, cur, out, &error);
@@ -97,6 +98,13 @@ void testMidpoint(const char *name, int w, int h)
 	if(!ok)
 		return;
 
+	if(performance)
+	{
+		expect(engine.gpuName().find("Performance 720p") != std::string::npos, name, "720p interpolation must be active");
+		const size_t centre = (size_t)(h / 4 + scene.sq / 4) * w + (scene.squareX(3) + scene.squareX(4)) / 2 + scene.sq / 2;
+		expect(std::abs(out.uv[centre] - 100) < 5 && std::abs(out.uv[centre + 1] - 190) < 5,
+			name, "the moving square should keep its Cb and Cr values");
+	}
 	int sx, sy;
 	bestShift(out, prev, w / 8, h / 6, w / 2, h / 6 + 60, 2 * dx, &sx, &sy);
 	expect(sx == dx / 2 && sy == 0, name, fmt("background should sit at the midpoint (%d, 0), found (%d, %d)", dx / 2, sx, sy));
@@ -196,12 +204,13 @@ void testTiming(const char *name, int w, int h, double median_limit_ms, double w
 }
 
 // A change of picture size drops the history and keeps working; reset() drops it too.
-void testResizeAndReset(const char *name)
+void testResizeAndReset(const char *name, bool performance = false)
 {
 	printf("  %s\n", name);
 	AppleInterpolator engine;
 	std::string error;
 	AppleInterpolator::Config config;
+	config.performance_mode = performance;
 	expect(engine.init(config, &error), name, "init: " + error);
 	expect(!engine.ready(), name, "a fresh engine has no frames");
 
@@ -209,6 +218,7 @@ void testResizeAndReset(const char *name)
 	Frame sp(1280, 720), sc(1280, 720), so(1280, 720);
 	expect(makeMiddle(engine, small, 1, sp, sc, so, &error), name, "720p: " + error);
 	expect(engine.ready(), name, "ready after two frames");
+	expect(engine.gpuName().find("Performance") == std::string::npos, name, "720p should stay native");
 
 	Scene big(1920, 1080, 12, 0, true);
 	Frame bp(1920, 1080), bc(1920, 1080), bo(1920, 1080);
@@ -276,12 +286,14 @@ int main()
 	printf("Apple frame interpolation engine\n");
 	testMidpoint("midpoint 720p", 1280, 720);
 	testMidpoint("midpoint 1080p", 1920, 1080);
+	testMidpoint("Performance midpoint 1080p", 1920, 1080, true);
 	testUniformMotion("uniform horizontal motion 1080p", 1920, 1080, 12, 0);
 	testUniformMotion("uniform vertical motion 1080p", 1920, 1080, 0, 12);
 	testUniformMotion("uniform diagonal motion 1080p", 1920, 1080, 12, 8);
 	testUniformMotion("uniform vertical motion 720p, forced into bands", 1280, 720, 0, 8, 400000, 3);
 	testUniformMotion("uniform diagonal motion 720p, forced into bands", 1280, 720, 8, 6, 400000, 3);
 	testResizeAndReset("resize and reset");
+	testResizeAndReset("Performance resize and reset", true);
 	testPrepare("prepare ahead of the first frame");
 	testTiming("timing 1080p", 1920, 1080, 25.0, 33.0);
 	printf("%d checks, %d failed\n", checks, failures);

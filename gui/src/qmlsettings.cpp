@@ -602,15 +602,20 @@ void QmlSettings::setUseZeroCopy(bool enabled)
     emit useZeroCopyChanged();
 }
 
-bool QmlSettings::frameGenEnabled() const
+int QmlSettings::frameGenMode() const
 {
-    return settings->GetFrameGenEnabled();
+    if (!settings->GetFrameGenEnabled())
+        return 0;
+    return settings->GetFrameGenPerformance() ? 2 : 1;
 }
 
-void QmlSettings::setFrameGenEnabled(bool enabled)
+void QmlSettings::setFrameGenMode(int mode)
 {
-    settings->SetFrameGenEnabled(enabled);
-    emit frameGenEnabledChanged();
+    if (mode < 0 || mode > 2 || mode == frameGenMode())
+        return;
+    settings->SetFrameGenPerformance(mode == 2);
+    settings->SetFrameGenEnabled(mode != 0);
+    emit frameGenModeChanged();
 }
 
 bool QmlSettings::frameGenAvailable() const

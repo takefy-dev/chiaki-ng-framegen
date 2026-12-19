@@ -368,6 +368,8 @@ class Settings : public QObject
 		// Frame generation (macOS 26+ on Apple silicon): a game that renders 30 fps is shown at 60 fps
 		bool GetFrameGenEnabled() const { return settings.value("settings/framegen_enabled", true).toBool(); }
 		void SetFrameGenEnabled(bool enabled) { settings.setValue("settings/framegen_enabled", enabled); }
+		bool GetFrameGenPerformance() const { return settings.value("settings/framegen_performance", false).toBool(); }
+		void SetFrameGenPerformance(bool enabled) { settings.setValue("settings/framegen_performance", enabled); }
 		bool GetVulkanDeferredSwap() const { return settings.value("settings/vulkan_deferred_swap", false).toBool(); }
 		void SetVulkanDeferredSwap(bool enabled) { settings.setValue("settings/vulkan_deferred_swap", enabled); }
 

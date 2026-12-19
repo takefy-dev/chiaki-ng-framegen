@@ -815,13 +815,11 @@ DialogView {
                             stacked: true
                             title: qsTr("Hardware decoder")
                             description: qsTr("Auto picks the best decoder for this device.")
-                            modified: Chiaki.settings.decoder !== "auto" || !Chiaki.settings.useZeroCopy || (Chiaki.settings.frameGenAvailable && !Chiaki.settings.frameGenEnabled)
-                            defaultText: Chiaki.settings.frameGenAvailable ? qsTr("Auto, zero-copy and frame generation on") : qsTr("Auto, zero-copy on")
+                            modified: Chiaki.settings.decoder !== "auto" || !Chiaki.settings.useZeroCopy
+                            defaultText: qsTr("Auto, zero-copy on")
                             onReset: {
                                 Chiaki.settings.decoder = "auto"
                                 Chiaki.settings.useZeroCopy = true
-                                if (Chiaki.settings.frameGenAvailable)
-                                    Chiaki.settings.frameGenEnabled = true
                             }
 
                             C.ComboBox {
@@ -832,7 +830,7 @@ DialogView {
                                 KeyNavigation.priority: KeyNavigation.BeforeItem
                                 KeyNavigation.up: hwDecoderCombo
                                 KeyNavigation.right: zeroCopyCheck
-                                KeyNavigation.down: windowTypeCombo
+                                KeyNavigation.down: Chiaki.settings.frameGenAvailable ? frameGenModeCombo : windowTypeCombo
                                 onActivated: (index) => Chiaki.settings.decoder = index ? model[index] : ""
                             }
 
@@ -843,25 +841,36 @@ DialogView {
                                 KeyNavigation.priority: KeyNavigation.BeforeItem
                                 KeyNavigation.up: zeroCopyCheck
                                 KeyNavigation.left: hwDecoderCombo
-                                KeyNavigation.right: Chiaki.settings.frameGenAvailable ? frameGenCheck : zeroCopyCheck
-                                KeyNavigation.down: windowTypeCombo
+                                KeyNavigation.right: zeroCopyCheck
+                                KeyNavigation.down: Chiaki.settings.frameGenAvailable ? frameGenModeCombo : windowTypeCombo
                                 checked: Chiaki.settings.useZeroCopy
                                 onToggled: Chiaki.settings.useZeroCopy = checked
                             }
 
-                            C.CheckBox {
-                                id: frameGenCheck
-                                visible: Chiaki.settings.frameGenAvailable
-                                text: qsTr("Frame generation (30 to 60 fps)")
-                                KeyNavigation.priority: KeyNavigation.BeforeItem
-                                KeyNavigation.up: frameGenCheck
-                                KeyNavigation.left: zeroCopyCheck
-                                KeyNavigation.down: windowTypeCombo
-                                checked: Chiaki.settings.frameGenEnabled
-                                onToggled: Chiaki.settings.frameGenEnabled = checked
-                            }
-
                             Item { Layout.fillWidth: true }
+                        }
+
+                        C.SettingRow {
+                            visible: Chiaki.settings.frameGenAvailable
+                            title: qsTr("Frame generation")
+                            description: Chiaki.settings.frameGenMode === 2
+                                ? qsTr("On 1080p streams, generate extra frames at 720p for lower delay. Original frames stay at 1080p.")
+                                : Chiaki.settings.frameGenMode === 1
+                                    ? qsTr("Smooth 30 fps games to 60 fps at the full stream resolution.")
+                                    : qsTr("Show only original frames for the lowest delay.")
+                            modified: Chiaki.settings.frameGenMode !== 1
+                            defaultText: qsTr("Quality")
+                            onReset: Chiaki.settings.frameGenMode = 1
+
+                            C.ComboBox {
+                                id: frameGenModeCombo
+                                Layout.preferredWidth: 240
+                                model: [qsTr("Off"), qsTr("Quality"), qsTr("Performance")]
+                                currentIndex: Chiaki.settings.frameGenMode
+                                onActivated: (index) => Chiaki.settings.frameGenMode = index
+                                KeyNavigation.up: hwDecoderCombo
+                                KeyNavigation.down: windowTypeCombo
+                            }
                         }
                     }
 
